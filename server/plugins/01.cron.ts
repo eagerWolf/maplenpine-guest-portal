@@ -8,7 +8,7 @@ import { processIntegrationOutbox } from '../utils/integrationOutbox'
 import { checkOrchestratorHealth } from '../utils/orchestratorHealth'
 import { notifyAdmins, resolveNotification } from '../utils/notify'
 import { backupDatabase } from '../utils/dbBackup'
-import { triggerWebsitePublish } from '../utils/websiteContent'
+import { triggerWebsitePublish, checkWebsitePublication } from '../utils/websiteContent'
 import { createBentralScheduler } from '../utils/bentralScheduler'
 
 async function runBackup() {
@@ -22,6 +22,14 @@ async function runBackup() {
 
 export default defineNitroPlugin(() => {
   const backgroundDisabled = process.env.PORTAL_DISABLE_BACKGROUND_TASKS === 'true'
+  // Website publication has its own opt-in; it never enables reservation or message tasks.
+  if (!backgroundDisabled || process.env.PORTAL_WEBSITE_PUBLISH_ENABLED === 'true') {
+    cron.schedule('* * * * *', () => { checkWebsitePublication().catch(err => console.error('[cron:website]', err)) })
+    cron.schedule('15 1 * * *', () => {
+      const row = getDb().prepare("SELECT value FROM app_settings WHERE key='website_nightly_publish'").get() as {value:string}|undefined
+      if (row?.value === '1') triggerWebsitePublish('scheduled').catch(err => console.error('[cron:website-publish]', err))
+    }, {timezone:'Europe/Ljubljana'})
+  }
   if (process.env.PORTAL_WORKER_WATCHDOG_ENABLED === 'true') {
     setImmediate(() => { try { evaluateWorkerWatchdog() } catch { console.error('[cron:worker-watchdog] Startup check failed') } })
     cron.schedule('* * * * *', () => { try { evaluateWorkerWatchdog() } catch (err) { console.error('[cron:worker-watchdog]',err) } })
@@ -82,11 +90,7 @@ export default defineNitroPlugin(() => {
     runBackup().catch(err => console.error('[cron:backup]', err))
   })
 
-  cron.schedule(websitePublishExpr, () => {
-    const enabled = (getDb().prepare("SELECT value FROM app_settings WHERE key='website_nightly_publish'").get() as { value: string } | undefined)?.value === '1'
-    if (!enabled) return
-    triggerWebsitePublish('scheduled').catch(err => console.error('[cron:website-publish]', err))
-  })
+
 
   // Run hot sync once on startup
   setImmediate(() => {

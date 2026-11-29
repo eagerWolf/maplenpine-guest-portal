@@ -54,6 +54,7 @@ const ALLOWED_KEYS = [
   'website_portal_public_url',
   'cloudflare_deploy_hook',
   'website_nightly_publish',
+  'website_auto_publish',
 ]
 
 export default defineEventHandler(async (event) => {
@@ -117,7 +118,7 @@ export default defineEventHandler(async (event) => {
       } catch { throw createError({ statusCode: 400, statusMessage: 'Povezava priporočila mora biti veljaven HTTPS naslov.' }) }
     }
   }
-  if (effective.website_nightly_publish === '1') {
+  if (effective.website_nightly_publish === '1' || effective.website_auto_publish === '1') {
     if (!effective.website_export_token?.trim() || effective.website_export_token.trim().length < 32) {
       throw createError({ statusCode: 400, statusMessage: 'Token za izvoz spletne vsebine mora imeti vsaj 32 znakov.' })
     }

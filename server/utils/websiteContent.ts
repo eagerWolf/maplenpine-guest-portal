@@ -1,8 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { getDb, now, today } from '../db/index'
+import { getDb, now } from '../db/index'
 import { isActiveToday } from './dateRange'
 import { normalizeLocalizedLabel } from './localized'
 import { getSettingValue } from './secretSettings'
+import { sortGuestNews, type NewsTag } from '../../shared/news'
 
 export const WEBSITE_EXPORT_SCHEMA_VERSION = 1
 export const WEBSITE_LOCALES = ['en', 'sl', 'de', 'hr', 'sr'] as const
@@ -45,7 +46,7 @@ function active(row: any, date: string): boolean {
   return !!row.active && isActiveToday(row.valid_from, row.valid_to, !!row.recurring, date)
 }
 
-export function buildWebsiteExport(date = today()) {
+export function buildWebsiteExport(date = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Ljubljana',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())) {
   const db = getDb()
   const locations = db.prepare('SELECT * FROM locations WHERE active=1 ORDER BY name,id').all() as any[]
   const locationMap = new Map(locations.map(location => [location.id, location]))
@@ -61,13 +62,15 @@ export function buildWebsiteExport(date = today()) {
       location: row.location_id ? locationMap.get(row.location_id) || null : null,
       sortOrder: row.sort_order,
     }))
-  const suggestions = (db.prepare('SELECT * FROM suggestions ORDER BY sort_order,id').all() as any[])
-    .filter(row => active(row, date)).map(row => {
+  const suggestionCatalog = (db.prepare('SELECT * FROM suggestions ORDER BY sort_order,id').all() as any[])
+    .filter(row => !!row.active).map(row => {
       const title = parseJson<Record<string, string>>(row.title, {})
       return {
         id: row.id,
         slug: row.website_slug?.trim() || slugify(title.en || title.sl || '', `suggestion-${row.id}`),
         title,
+        available: active(row, date),
+        validFrom: row.valid_from, validTo: row.valid_to, recurring: !!row.recurring,
         description: parseJson(row.description, {}),
         buttons: parseJson<any[]>(row.buttons, []).map(button => ({ ...button, label: normalizeLocalizedLabel(button.label) })),
         imageUrl: mediaUrl('suggestions', row.image_path),
@@ -75,14 +78,16 @@ export function buildWebsiteExport(date = today()) {
         sortOrder: row.sort_order,
       }
     })
+  const suggestions = suggestionCatalog.filter(item => item.available)
   const simple = (table: string, fields: string[], imageCategory?: string) =>
     (db.prepare(`SELECT * FROM ${table} ORDER BY sort_order,id`).all() as any[]).filter(row => active(row, date)).map(row => ({
       id: row.id, sortOrder: row.sort_order,
       ...Object.fromEntries(fields.map(field => [field, parseJson(row[field], field === 'links' ? [] : {})])),
       ...(imageCategory ? { imageUrl: mediaUrl(imageCategory, row.image_path) } : {}),
     }))
-  const news = (db.prepare('SELECT * FROM news ORDER BY created_at DESC,id DESC').all() as any[])
-    .filter(row => active(row, date)).map(row => ({ id: row.id, title: parseJson(row.title, {}), content: parseJson(row.content, {}), createdAt: row.created_at }))
+  const news = sortGuestNews((db.prepare('SELECT * FROM news ORDER BY created_at DESC,id DESC').all() as any[])
+    .filter(row => active(row, date)).map(row => ({...row, tags: parseJson<NewsTag[]>(row.tags, [])})), date)
+    .map(row => ({ id: row.id, title: parseJson(row.title, {}), content: parseJson(row.content, {}), tags: row.tags, createdAt: row.created_at }))
 
   const content = {
     schemaVersion: WEBSITE_EXPORT_SCHEMA_VERSION,
@@ -91,15 +96,17 @@ export function buildWebsiteExport(date = today()) {
     locales: WEBSITE_LOCALES,
     restaurants,
     suggestions,
+    suggestionCatalog,
     news,
     faq: simple('faq_items', ['title', 'description', 'links']),
     howTo: simple('howto_items', ['title', 'description', 'links'], 'howto'),
     houseRules: simple('house_rules', ['text']),
   }
-  return { ...content, contentHash: createHash('sha256').update(JSON.stringify(content)).digest('hex') }
+  const {generatedAt, effectiveDate, ...stableContent} = content
+  return { ...content, contentHash: createHash('sha256').update(JSON.stringify(stableContent)).digest('hex') }
 }
 
-export async function triggerWebsitePublish(triggeredBy = 'scheduled') {
+export async function triggerWebsitePublish(triggeredBy = 'scheduled', contentHash?: string) {
   const db = getDb()
   const hook = setting('cloudflare_deploy_hook')
   if (!hook) throw new Error('Cloudflare Deploy Hook ni nastavljen.')
@@ -116,6 +123,7 @@ export async function triggerWebsitePublish(triggeredBy = 'scheduled') {
       upsert.run('website_last_publish_at', ts, ts)
       upsert.run('website_last_publish_status', 'triggered', ts)
       upsert.run('website_last_publish_error', '', ts)
+      if (contentHash) upsert.run('website_last_published_hash', contentHash, ts)
       db.prepare("INSERT INTO audit_log(user_email,action,detail,created_at) VALUES(?, 'website_publish_trigger', ?, ?)")
         .run(triggeredBy, JSON.stringify({ triggeredBy }), ts)
     })
@@ -129,4 +137,29 @@ export async function triggerWebsitePublish(triggeredBy = 'scheduled') {
     upsert.run('website_last_publish_error', message, ts)
     throw new Error(message)
   }
+}
+
+// Persistent comparison catches edits, image changes, deletion and season boundaries.
+// Two identical minute observations combine multiple edits into one deployment.
+let websitePublishRunning = false
+export async function checkWebsitePublication() {
+  if (websitePublishRunning || setting('website_auto_publish') !== '1') return
+  if (!setting('cloudflare_deploy_hook') || !setting('website_export_token')) return
+  websitePublishRunning = true
+  try {
+    const hash = buildWebsiteExport().contentHash
+    if (hash === setting('website_last_published_hash')) return
+    const db = getDb()
+    const upsert = db.prepare('INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at')
+    const timestamp = now()
+    if (hash !== setting('website_pending_hash')) {
+      upsert.run('website_pending_hash', hash, timestamp)
+      upsert.run('website_pending_since', timestamp, timestamp)
+      return
+    }
+    const pendingSince = Date.parse(setting('website_pending_since'))
+    const lastAttempt = Date.parse(setting('website_last_publish_at'))
+    if (Date.parse(timestamp) - pendingSince < 60_000 || Date.parse(timestamp) - lastAttempt < 300_000) return
+    await triggerWebsitePublish('content-change', hash)
+  } finally { websitePublishRunning = false }
 }

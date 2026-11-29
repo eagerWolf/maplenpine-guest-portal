@@ -1,14 +1,15 @@
 import Database from 'better-sqlite3'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 let db: Database.Database
+let testNow = '2026-08-01T12:00:00.000Z'
 vi.mock('../server/db/index', () => ({
   getDb: () => db,
-  now: () => '2026-08-01T12:00:00.000Z',
+  now: () => testNow,
   today: () => '2026-08-01',
 }))
 
-const { buildWebsiteExport, validateWebsiteExportToken, triggerWebsitePublish } = await import('../server/utils/websiteContent')
+const { buildWebsiteExport, validateWebsiteExportToken, triggerWebsitePublish, checkWebsitePublication } = await import('../server/utils/websiteContent')
 
 function seed() {
   db = new Database(':memory:')
@@ -31,7 +32,8 @@ function seed() {
 }
 
 describe('izvoz spletne vsebine', () => {
-  beforeEach(() => { seed(); vi.restoreAllMocks() })
+  beforeEach(() => { seed(); testNow='2026-08-01T12:00:00.000Z'; vi.restoreAllMocks() })
+  afterEach(() => {vi.unstubAllGlobals();db.close()})
 
   it('zahteva pravilen bearer token', () => {
     expect(() => validateWebsiteExportToken('Bearer wrong')).toThrow('Unauthorized')
@@ -42,6 +44,9 @@ describe('izvoz spletne vsebine', () => {
     const result = buildWebsiteExport('2026-08-01')
     expect(result.restaurants[0]).toMatchObject({ slug: 'test-restaurant', imageUrl: 'https://portal.test/api/uploads/restaurants/restaurant.webp' })
     expect(result.suggestions.map(item => item.slug)).toEqual(['summer'])
+    expect(result.suggestionCatalog.map(item => [item.slug,item.available])).toEqual([['winter',false],['summer',true]])
+    expect(buildWebsiteExport('2026-08-02').contentHash).toBe(result.contentHash)
+    expect(buildWebsiteExport('2026-12-02').suggestions.map(item=>item.slug)).toEqual(['winter'])
     expect(result.contentHash).toMatch(/^[a-f0-9]{64}$/)
     expect(result.locales).toEqual(['en', 'sl', 'de', 'hr', 'sr'])
   })
@@ -53,4 +58,26 @@ describe('izvoz spletne vsebine', () => {
     expect(db.prepare("SELECT value FROM app_settings WHERE key='website_last_publish_status'").get()).toEqual({ value: 'triggered' })
     expect(db.prepare("SELECT action FROM audit_log").get()).toEqual({ action: 'website_publish_trigger' })
   })
+})
+
+it('combines content edits, catches seasonal changes and persists successful publication across checks',async()=>{
+ seed()
+ const setting=(key:string,value:string)=>db.prepare('INSERT OR REPLACE INTO app_settings VALUES(?,?,?)').run(key,value,'x')
+ setting('website_auto_publish','1')
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,status:200}))
+ testNow='2026-08-01T12:00:00.000Z'
+ await checkWebsitePublication()
+ expect(fetch).not.toHaveBeenCalled()
+ testNow='2026-08-01T12:01:01.000Z'
+ await checkWebsitePublication()
+ expect(fetch).toHaveBeenCalledTimes(1)
+ await checkWebsitePublication()
+ expect(fetch).toHaveBeenCalledTimes(1)
+ db.prepare('UPDATE restaurants SET name=?').run('Changed restaurant')
+ testNow='2026-08-01T12:02:00.000Z';await checkWebsitePublication()
+ testNow='2026-08-01T12:03:01.000Z';await checkWebsitePublication()
+ expect(fetch).toHaveBeenCalledTimes(1)
+ testNow='2026-08-01T12:07:00.000Z';await checkWebsitePublication()
+ expect(fetch).toHaveBeenCalledTimes(2)
+ db.close()
 })

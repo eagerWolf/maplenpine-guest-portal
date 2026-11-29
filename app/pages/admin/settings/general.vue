@@ -13,6 +13,7 @@ const form = reactive({
   website_portal_public_url: '',
   cloudflare_deploy_hook: '',
   website_nightly_publish: '0',
+  website_auto_publish: '0',
 })
 
 watch(settings, (s) => {
@@ -25,6 +26,7 @@ watch(settings, (s) => {
   form.website_portal_public_url = s.website_portal_public_url ?? ''
   form.cloudflare_deploy_hook = s.cloudflare_deploy_hook ?? ''
   form.website_nightly_publish = s.website_nightly_publish ?? '0'
+  form.website_auto_publish = s.website_auto_publish ?? '0'
 }, { immediate: true })
 
 const saving = ref(false)
@@ -113,7 +115,9 @@ async function publishWebsite() {
         <label class="block text-sm font-medium text-stone-600">Cloudflare Pages Deploy Hook
           <input v-model="form.cloudflare_deploy_hook" type="password" autocomplete="off" placeholder="https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/..." class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
         </label>
-        <label class="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-3 text-sm text-stone-700"><span>Nočna objava ob 01:15</span><input v-model="form.website_nightly_publish" type="checkbox" true-value="1" false-value="0" class="h-4 w-4" /></label>
+        <label class="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-3 text-sm text-stone-700"><span>Samodejno objavi spremembe vsebine in sezonskosti</span><input v-model="form.website_auto_publish" type="checkbox" true-value="1" false-value="0" class="h-4 w-4" /></label>
+        <p class="text-xs text-stone-500">Spremembe se združijo in objava se sproži v približno dveh minutah; med sprožitvami je vsaj pet minut. Nato Cloudflare izdela novo stran. Upoštevajo se datumi veljavnosti iz portala.</p>
+        <label class="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-3 text-sm text-stone-700"><span>Nočna objava ob 01:15 (Ljubljana)</span><input v-model="form.website_nightly_publish" type="checkbox" true-value="1" false-value="0" class="h-4 w-4" /></label>
         <div v-if="websiteStatus" class="rounded-lg border border-stone-200 p-3 text-xs text-stone-500">
           <p>Izvoz: {{ websiteStatus.counts.restaurants }} restavracij · {{ websiteStatus.counts.suggestions }} predlogov · {{ websiteStatus.counts.news }} novic</p>
           <p class="mt-1">Zadnja sprožitev: {{ websiteStatus.lastPublishAt ? new Date(websiteStatus.lastPublishAt).toLocaleString('sl-SI') : 'še nikoli' }} · {{ websiteStatus.lastPublishStatus || '—' }}</p>
