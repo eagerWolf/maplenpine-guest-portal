@@ -50,6 +50,11 @@ async function save() {
   }
 }
 
+const tokenCopied = ref(false)
+async function copyExportToken() {
+  try { await navigator.clipboard.writeText(form.website_export_token); tokenCopied.value = true; setTimeout(() => {tokenCopied.value=false},2000) }
+  catch { error.value='Kopiranje ni uspelo. Izberite token in ga kopirajte ročno.' }
+}
 const publishing = ref(false)
 const publishMessage = ref('')
 function generateExportToken() {
@@ -110,7 +115,7 @@ async function publishWebsite() {
         </label>
         <div>
           <label class="block text-sm font-medium text-stone-600">Token za izvoz vsebine</label>
-          <div class="mt-1 flex gap-2"><input v-model="form.website_export_token" type="password" autocomplete="new-password" class="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm" /><button type="button" class="rounded-lg bg-stone-100 px-3 text-xs text-stone-700" @click="generateExportToken">Generiraj</button></div>
+          <div class="mt-1 flex gap-2"><input v-model="form.website_export_token" type="password" autocomplete="new-password" class="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm" /><button type="button" :disabled="!form.website_export_token" class="rounded-lg bg-stone-100 px-3 text-xs text-stone-700" @click="copyExportToken">{{ tokenCopied ? 'Kopirano' : 'Kopiraj token' }}</button><button type="button" class="rounded-lg bg-stone-100 px-3 text-xs text-stone-700" @click="generateExportToken">Generiraj</button></div>
         </div>
         <label class="block text-sm font-medium text-stone-600">Cloudflare Pages Deploy Hook
           <input v-model="form.cloudflare_deploy_hook" type="password" autocomplete="off" placeholder="https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/..." class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
