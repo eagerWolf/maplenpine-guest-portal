@@ -58,6 +58,21 @@ describe('izvoz spletne vsebine', () => {
     expect(db.prepare("SELECT value FROM app_settings WHERE key='website_last_publish_status'").get()).toEqual({ value: 'triggered' })
     expect(db.prepare("SELECT action FROM audit_log").get()).toEqual({ action: 'website_publish_trigger' })
   })
+
+  it('news respect optional publication bounds and disappear after the inclusive end date', () => {
+    const insert = db.prepare('INSERT INTO news VALUES(?,?,?,1,0,?,?,?,?)')
+    insert.run(1, '{}', '{}', null, null, '2026-01-01', 'x')
+    insert.run(2, '{}', '{}', '2026-08-01', '2026-08-02', '2026-01-02', 'x')
+    insert.run(3, '{}', '{}', '2026-08-04', null, '2026-01-03', 'x')
+    const ids = (date: string) => buildWebsiteExport(date).news.map(item => item.id).sort()
+    expect(ids('2026-07-31')).toEqual([1])
+    expect(ids('2026-08-02')).toEqual([1, 2])
+    expect(ids('2026-08-03')).toEqual([1])
+    expect(ids('2026-08-04')).toEqual([1, 3])
+    expect(buildWebsiteExport('2026-08-02').contentHash).not.toBe(buildWebsiteExport('2026-08-03').contentHash)
+    db.prepare('DELETE FROM news').run()
+    expect(buildWebsiteExport('2026-08-04').news).toEqual([])
+  })
 })
 
 it('combines content edits, catches seasonal changes and persists successful publication across checks',async()=>{
