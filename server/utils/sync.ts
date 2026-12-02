@@ -23,6 +23,10 @@ function unitNames(units: Array<{ id: string; name?: string }>): string {
 
 type Tier = 'hot' | 'warm' | 'cold' | 'all'
 
+function terminalBentralStatus(status: string): boolean {
+  return ['canceled', 'cancelled', 'deleted'].includes(status.trim().toLowerCase())
+}
+
 function addDays(date: Date, days: number): string {
   const d = new Date(date)
   d.setDate(d.getDate() + days)
@@ -87,7 +91,7 @@ export async function syncBentral(tier: Tier, triggeredBy = 'cron'): Promise<{ f
   // Group by guest name to detect multi-door overlaps
   const byGuest = new Map<string, { maple?: BentralReservation; pine?: BentralReservation }>()
   for (const res of bentralReservations) {
-    if (!resolveBentralDoor(res.units, mapleUnitId, pineUnitId)) continue
+    if (terminalBentralStatus(res.status) || !resolveBentralDoor(res.units, mapleUnitId, pineUnitId)) continue
     const key = res.guest.name.toLowerCase().trim()
     const entry = byGuest.get(key) ?? {}
     const unitIds = res.units.map(u => u.id)
@@ -168,6 +172,23 @@ async function processReservation(
 
   const effectiveUpdated = pairedRes && pairedRes.updated > br.updated ? pairedRes.updated : br.updated
 
+  // Handle terminal states before the unchanged-timestamp shortcut and apartment pairing.
+  // Old imports may already have stored `deleted` as active with the same timestamp.
+  if (terminalBentralStatus(br.status)) {
+    if (!existing || existing.status === 'cancelled') return 'skip'
+    db.transaction(() => {
+      const dispatched = db.prepare("SELECT 1 FROM jobs WHERE reservation_id = ? AND action IN ('insert', 'update') AND status IN ('in_progress', 'completed', 'failed') LIMIT 1").get(existing.id)
+      db.prepare("UPDATE reservations SET status = 'cancelled', bentral_status = ?, bentral_updated_at = ?, updated_at = ? WHERE id = ?")
+        .run(br.status, effectiveUpdated, now(), existing.id)
+      db.prepare('DELETE FROM guest_tokens WHERE reservation_id = ?').run(existing.id)
+      db.prepare("UPDATE jobs SET status = 'superseded', reason = 'Bentral rezervacija je izbrisana ali odpovedana', updated_at = ? WHERE reservation_id = ? AND action IN ('insert', 'update') AND status IN ('pending', 'failed')")
+        .run(now(), existing.id)
+      if (existing.pin || dispatched) createJob(existing.id, 'cancel', buildJobPayload(existing, 'cancel'), 'bentral_sync')
+    })()
+    queueReceptionChange(existing, { ...existing, status: 'cancelled', updated_at: effectiveUpdated })
+    return 'cancel'
+  }
+
   if (existing && existing.door !== door) {
     queueReceptionChange(existing,{...existing,door,updated_at:effectiveUpdated})
     await notifyAdmins({event:'sync_error',subject:`Neskladje apartmaja rezervacije ${existing.id}`,emailHtml:'<p>Preverite apartma in eKey dostop.</p>',whatsappText:`Rezervacija ${existing.id}: Bentral navaja ${door}, shranjeni dostop pa ${existing.door}. Potreben je ročni pregled dostopa.`}).catch(() => {})
@@ -192,7 +213,6 @@ async function processReservation(
   const { validFrom, validUntil } = buildAccessTimes(bentralArrival, bentralDeparture, settings)
 
   if (!existing) {
-    if (bentralStatus === 'canceled') return 'skip'
 
     const ts = now()
     const guestCount = br.persons ?? null
@@ -227,9 +247,7 @@ async function processReservation(
   }
 
   const dateChanged = existing.bentral_arrival !== bentralArrival || existing.bentral_departure !== bentralDeparture
-  const statusChanged = existing.bentral_status !== bentralStatus
   const countChanged = br.persons !== undefined && existing.guest_count !== br.persons
-  const isCancelled = bentralStatus === 'canceled'
 
   db.prepare(`
     UPDATE reservations SET
@@ -247,19 +265,9 @@ async function processReservation(
     now(), existing.id,
   )
 
-  if (statusChanged && isCancelled && existing.status !== 'cancelled') {
-    db.prepare(`UPDATE reservations SET status = 'cancelled', updated_at = ? WHERE id = ?`)
-      .run(now(), existing.id)
-    db.prepare('DELETE FROM guest_tokens WHERE reservation_id = ?').run(existing.id)
-    const payload = buildJobPayload(existing, 'cancel')
-    createJob(existing.id, 'cancel', payload, 'bentral_sync')
-    queueReceptionChange(existing, { ...existing, status: 'cancelled', updated_at: effectiveUpdated })
-    return 'cancel'
-  }
+  if (countChanged) db.prepare('UPDATE reservations SET guest_count=? WHERE id=?').run(br.persons,existing.id)
 
-  if (countChanged && !isCancelled) db.prepare('UPDATE reservations SET guest_count=? WHERE id=?').run(br.persons,existing.id)
-
-  if (dateChanged && !isCancelled) {
+  if (dateChanged) {
     const { validFrom: newFrom, validUntil: newUntil } = buildAccessTimes(bentralArrival, bentralDeparture, settings)
     db.prepare(`
       UPDATE reservations SET
@@ -273,7 +281,7 @@ async function processReservation(
     return 'update'
   }
 
-  if (countChanged && !isCancelled) queueReceptionChange(existing, { ...existing, guest_count: br.persons!, updated_at: effectiveUpdated })
+  if (countChanged) queueReceptionChange(existing, { ...existing, guest_count: br.persons!, updated_at: effectiveUpdated })
   return 'skip'
 }
 

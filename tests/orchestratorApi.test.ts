@@ -88,6 +88,29 @@ describe('Orchestrator HTTP endpointa', () => {
     expect(response.jobs[0]).toMatchObject({ action: 'insert', door: 'Pine' })
   })
 
+  it.each(['deleted', 'canceled', 'cancelled'])('never creates access for a new %s reservation', async status => {
+    db.exec('DELETE FROM jobs; DELETE FROM reservations')
+    expect(await processBentralWebhookReservation({ ...reservation, status })).toBe('skip')
+    expect(db.prepare('SELECT COUNT(*) n FROM reservations').get()).toEqual({ n: 0 })
+    expect(db.prepare('SELECT COUNT(*) n FROM jobs').get()).toEqual({ n: 0 })
+  })
+
+  it('repairs previously imported deleted records even when Bentral timestamp is unchanged', async () => {
+    db.prepare("UPDATE reservations SET bentral_status='deleted', bentral_updated_at=? WHERE id=1").run(reservation.updated)
+    expect(await processBentralWebhookReservation({ ...reservation, id: 'R-1', status: 'deleted' })).toBe('cancel')
+    expect(db.prepare('SELECT status FROM reservations WHERE id=1').get()).toEqual({ status: 'cancelled' })
+    expect(db.prepare('SELECT status FROM jobs WHERE id=1').get()).toEqual({ status: 'superseded' })
+    expect((await jobsHandler(auth)).jobs).toEqual([])
+    expect(await processBentralWebhookReservation({ ...reservation, id: 'R-1', status: 'deleted' })).toBe('skip')
+    expect(db.prepare('SELECT COUNT(*) n FROM jobs').get()).toEqual({ n: 1 })
+  })
+
+  it('queues hardware removal for a deleted reservation whose insert was dispatched', async () => {
+    db.prepare("UPDATE jobs SET status='in_progress' WHERE id=1").run()
+    expect(await processBentralWebhookReservation({ ...reservation, id: 'R-1', status: 'deleted' })).toBe('cancel')
+    expect(db.prepare("SELECT action,status FROM jobs WHERE action='cancel'").get()).toEqual({ action: 'cancel', status: 'pending' })
+  })
+
   it('does not silently reassign existing access to another apartment', async () => {
     await expect(processBentralWebhookReservation({ ...reservation, id: 'R-1', units: [{ id: 'pine' }] })).rejects.toThrow(/Reconcile/)
     expect(db.prepare('SELECT door FROM reservations').get()).toEqual({ door: 'Maple' })
@@ -132,13 +155,13 @@ describe('Orchestrator HTTP endpointa', () => {
     expect(db.prepare("SELECT COUNT(*) n FROM jobs WHERE action = 'cancel' AND status = 'pending'").get()).toEqual({ n: 1 })
   })
 
-  it('cancellation before pickup offers deletion only, never the pending insert', async () => {
+  it('cancellation before pickup supersedes the insert without touching hardware', async () => {
     db.exec('DELETE FROM jobs; DELETE FROM reservations;')
     await processBentralWebhookReservation(reservation)
     await processBentralWebhookReservation({ ...reservation, status: 'canceled', updated: '2026-08-01 12:00:00' })
     const response = await jobsHandler(auth)
-    expect(response.jobs).toHaveLength(1)
-    expect(response.jobs[0]).toMatchObject({ action: 'cancel' })
+    expect(response.jobs).toEqual([])
+    expect(db.prepare('SELECT status FROM jobs').get()).toEqual({ status: 'superseded' })
   })
 
   it('cancellation during insert and a duplicate late result preserve a single pending deletion', async () => {
