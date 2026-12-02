@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { guestAccessMessage } from '../../../shared/guestAccessMessage'
+import { guestAccessMessage } from '#shared/guestAccessMessage'
 definePageMeta({ middleware: ['auth'] })
 
 interface Reservation {
