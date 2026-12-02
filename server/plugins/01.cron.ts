@@ -37,7 +37,7 @@ export default defineNitroPlugin(() => {
   if (!backgroundDisabled || process.env.PORTAL_BENTRAL_SYNC_ENABLED === 'true') {
     const tick = createBentralScheduler({
       settings: () => Object.fromEntries((getDb().prepare('SELECT key, value FROM app_settings WHERE key IN (\'auto_sync_bentral\', \'hot_interval_minutes\', \'warm_interval_hours\', \'cold_interval_hours\')').all() as Array<{key: string; value: string}>).map(row => [row.key, row.value])),
-      run: tier => syncBentral(tier),
+      run: async tier => { await syncBentral(tier) },
     })
     cron.schedule('* * * * *', () => { tick().catch(err => console.error('[cron:bentral]', err)) })
     setImmediate(() => { tick(true).catch(err => console.error('[cron:bentral:startup]', err)) })

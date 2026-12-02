@@ -21,7 +21,7 @@ function unitNames(units: Array<{ id: string; name?: string }>): string {
   return units.map(u => u.name ?? '').join(',')
 }
 
-type Tier = 'hot' | 'warm' | 'cold'
+type Tier = 'hot' | 'warm' | 'cold' | 'all'
 
 function addDays(date: Date, days: number): string {
   const d = new Date(date)
@@ -33,7 +33,7 @@ function datesOverlap(from1: string, to1: string, from2: string, to2: string): b
   return from1 <= to2 && from2 <= to1
 }
 
-export async function syncBentral(tier: Tier, triggeredBy = 'cron'): Promise<void> {
+export async function syncBentral(tier: Tier, triggeredBy = 'cron'): Promise<{ fetched: number; inserted: number; updated: number; cancelled: number }> {
   const config = useRuntimeConfig()
   const db = getDb()
   const settings = getSettings()
@@ -75,7 +75,7 @@ export async function syncBentral(tier: Tier, triggeredBy = 'cron'): Promise<voi
       `,
       whatsappText: `⚠ Bentral sync napaka (${tier})\n${from} → ${to}\n${errMsg}`,
     }).catch(() => {})
-    return
+    throw createError({ statusCode: 502, statusMessage: 'Bentral sinhronizacija ni uspela. Preverite povezavo in dnevnik sinhronizacije.' })
   }
 
   await resolveNotification('sync_error', `⚠ Bentral sync napaka — ${tier}`, `Bentral sinhronizacija (${tier}) ponovno deluje.`).catch(() => {})
@@ -148,6 +148,7 @@ export async function syncBentral(tier: Tier, triggeredBy = 'cron'): Promise<voi
     .run('sync_run', triggeredBy, JSON.stringify({ tier, from, to, fetched: bentralReservations.length, inserted, updated, cancelled }), now())
 
   console.log(`[sync:${tier}] Done — fetched ${bentralReservations.length}, inserted ${inserted}, updated ${updated}, cancelled ${cancelled}`)
+  return { fetched: bentralReservations.length, inserted, updated, cancelled }
 }
 
 type SyncAction = 'insert' | 'update' | 'cancel' | 'skip'
