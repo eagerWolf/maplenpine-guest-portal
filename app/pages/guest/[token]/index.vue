@@ -28,16 +28,6 @@ onMounted(() => {
   }, { immediate: true })
 })
 
-// Anonymous portal context only. Never send guest names or access tokens to analytics.
-watchEffect(() => {
-  if (data.value && typeof window !== 'undefined' && (window as any).gtag) {
-    const g = window as any
-    g.gtag('set', 'user_properties', {
-      apartment: (data.value as any)?.door ?? 'unknown',
-    })
-  }
-})
-
 const pinVisible = ref(false)
 
 const firstName = computed(() => {
