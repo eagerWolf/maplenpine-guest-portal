@@ -29,7 +29,8 @@ const { processIntegrationOutbox } = await import('../server/utils/integrationOu
 const { checkOrchestratorHealth } = await import('../server/utils/orchestratorHealth')
 const retryOutboxHandler = (await import('../server/api/admin/orchestrator/outbox/[id]/retry.post')).default as (event: { id: string }) => Promise<{ success: boolean }>
 const { processBentralWebhookReservation } = await import('../server/utils/sync')
-const { sendBentralGuestMessage } = await import('../server/utils/bentral')
+const { sendBentralGuestMessage, patchBentralEntranceCode } = await import('../server/utils/bentral')
+const sendPinHandler = (await import('../server/api/staff/guests/[id]/send-pin.post')).default as (event: { id: string }) => Promise<{ queued: boolean }>
 const { getEmailConfig, sendGuestPin } = await import('../server/utils/email')
 
 function seedDb() {
@@ -78,6 +79,25 @@ describe('Orchestrator HTTP endpointa', () => {
 
   const auth = { authorization: 'Bearer secret' }
   const reservation = { id: 'R-new', arrival: '2026-08-02', departure: '2026-08-05', status: 'confirmed', updated: '2026-08-01 10:00:00', units: [{ id: 'maple', name: 'Maple' }], guest: { name: 'Test Guest', email: 'guest@example.test' } }
+
+  it('queues and delivers only the portal link without publishing or repeating the PIN', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-01T12:00:00Z'))
+    try {
+      db.prepare("UPDATE reservations SET pin='9876' WHERE id=1").run()
+      vi.mocked(sendBentralGuestMessage).mockClear()
+      vi.mocked(patchBentralEntranceCode).mockClear()
+      body = { portalOnly: true }
+      expect(await sendPinHandler({ id: '1' })).toMatchObject({ queued: true })
+      expect(db.prepare('SELECT type FROM integration_outbox').all()).toEqual([{ type: 'bentral_guest_message' }])
+      expect(db.prepare('SELECT COUNT(*) count FROM jobs').get()).toEqual({ count: 1 })
+      expect(await processIntegrationOutbox()).toMatchObject({ completed: 1, failed: 0 })
+      expect(patchBentralEntranceCode).not.toHaveBeenCalled()
+      expect(sendBentralGuestMessage).toHaveBeenCalledTimes(1)
+      const message = vi.mocked(sendBentralGuestMessage).mock.calls[0]![2]
+      expect(message).toContain('https://portal.test/guest/')
+      expect(message).not.toContain('9876')
+    } finally { clock.mockRestore() }
+  })
 
   it('imports Pine reservations as Pine in storage and dispatched jobs', async () => {
     db.exec('DELETE FROM jobs; DELETE FROM reservations')

@@ -9,7 +9,7 @@ import { getSettingValue } from './secretSettings'
 
 export type OutboxType = 'guest_pin_email' | 'bentral_guest_message' | 'bentral_ekey' | 'admin_notification'
 
-interface GuestPinPayload { reservationId: number; pin: string; portalLink: string; messageKind?: 'created' | 'updated' | 'replaced'; publicationKey?: string }
+interface GuestPinPayload { reservationId: number; pin: string; portalLink: string; messageKind?: 'created' | 'updated' | 'replaced' | 'portal_only'; publicationKey?: string }
 interface BentralPayload { reservationId: number; pin: string }
 interface AdminNotificationPayload {
   event: 'orchestrator_offline' | 'orchestrator_recovered' | 'orchestrator_reboot' | 'orchestrator_recovery_failed'
@@ -99,7 +99,7 @@ async function execute(type: OutboxType, payload: OutboxPayload): Promise<void> 
     ? getDb().prepare("SELECT id FROM integration_outbox WHERE unique_key = ? AND type = 'bentral_ekey' AND status = 'completed'").get(messagePayload.publicationKey)
     : getDb().prepare(`SELECT id FROM integration_outbox WHERE type = 'bentral_ekey' AND status = 'completed'
     AND json_extract(payload, '$.reservationId') = ? AND json_extract(payload, '$.pin') = ? LIMIT 1`).get(reservation.id, messagePayload.pin)
-  if (!published) throw new Error('PIN has not yet been published to Bentral')
+  if (messagePayload.messageKind !== 'portal_only' && !published) throw new Error('PIN has not yet been published to Bentral')
   const apiKey = getBentralApiKey()
   if (!apiKey) throw new Error('Bentral API key is not configured')
   await sendBentralGuestMessage(apiKey, reservation.bentral_reservation_id, guestAccessMessage(reservation, messagePayload.pin, messagePayload.portalLink, messagePayload.messageKind))

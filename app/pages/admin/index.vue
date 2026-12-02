@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { guestAccessMessage } from '../../../shared/guestAccessMessage'
 definePageMeta({ middleware: ['auth'] })
 
 interface Reservation {
@@ -203,12 +204,9 @@ const extendUntil = ref('')
 const extendLoading = ref(false)
 const extendError = ref('')
 const extendSaved = ref(false)
-const pinLoading = ref(false)
-const pinError = ref('')
-const pinQueued = ref(false)
-const sendPinLoading = ref(false)
-const sendPinError = ref('')
-const sendPinDone = ref(false)
+const copyLoading = ref(false)
+const copyError = ref('')
+const copyDone = ref('')
 const portalLinkLoading = ref(false)
 const portalLinkError = ref('')
 const langOverride = ref('')
@@ -217,11 +215,15 @@ const langError = ref('')
 const langSaved = ref(false)
 
 const ekeyFirstNameCopied = ref(false)
+const ekeyRuntimeConfig = useRuntimeConfig()
+const ekeyManagedPrefix = computed(() => {
+  try {
+    return new URL(String(ekeyRuntimeConfig.public.baseUrl)).hostname === 'guest.maplenpine.com' ? 'MP' : 'MPTEST'
+  } catch {
+    return 'MPTEST'
+  }
+})
 const ekeyLastNameCopied = ref(false)
-const adoptPin = ref('')
-const adoptLoading = ref(false)
-const adoptError = ref('')
-const adoptSaved = ref(false)
 const drawerEl = ref<HTMLElement | null>(null)
 const drawerHasMore = ref(false)
 
@@ -236,7 +238,7 @@ function updateDrawerScrollState() {
 
 async function copyEkeyFirstName() {
   if (!detail.value) return
-  await navigator.clipboard.writeText(`MPAUTO:${detail.value.bentralId}, ${detail.value.firstName}`)
+  await navigator.clipboard.writeText(`${ekeyManagedPrefix.value}:${detail.value.bentralId}, ${detail.value.firstName}`)
   ekeyFirstNameCopied.value = true
   setTimeout(() => { ekeyFirstNameCopied.value = false }, 2000)
 }
@@ -248,27 +250,6 @@ async function copyEkeyLastName() {
   setTimeout(() => { ekeyLastNameCopied.value = false }, 2000)
 }
 
-async function adoptExistingPin() {
-  if (!detail.value) return
-  adoptLoading.value = true
-  adoptError.value = ''
-  adoptSaved.value = false
-  try {
-    await $fetch(`/api/admin/reservations/${detail.value.id}/adopt-pin`, {
-      method: 'POST',
-      body: { pin: adoptPin.value },
-    })
-    await Promise.all([refresh(), refreshGuests(), refreshLogs()])
-    const fresh = allReservations.value.find(r => r.id === detail.value!.id)
-    if (fresh) detail.value = fresh
-    adoptSaved.value = true
-  } catch (err: any) {
-    adoptError.value = err?.data?.statusMessage ?? 'Napaka pri prevzemu kode'
-  } finally {
-    adoptLoading.value = false
-  }
-}
-
 function openDetail(r: Reservation) {
   detail.value = r
   pinVisible.value = false
@@ -276,17 +257,12 @@ function openDetail(r: Reservation) {
   extendUntil.value = r.accessValidUntil?.replace(' ', 'T') ?? ''
   extendError.value = ''
   extendSaved.value = false
-  pinError.value = ''
-  pinQueued.value = false
-  sendPinError.value = ''
-  sendPinDone.value = false
+  copyError.value = ''
+  copyDone.value = ''
   portalLinkError.value = ''
   langOverride.value = r.guestLangOverride ?? ''
   langError.value = ''
   langSaved.value = false
-  adoptPin.value = r.pin ?? ''
-  adoptError.value = ''
-  adoptSaved.value = false
   nextTick(updateDrawerScrollState)
 }
 function closeDetail() { detail.value = null }
@@ -332,36 +308,26 @@ async function submitExtend() {
   }
 }
 
-async function sendPin() {
-  if (!detail.value) return
-  sendPinLoading.value = true
-  sendPinError.value = ''
-  sendPinDone.value = false
+async function copyGuestMessage(linkOnly: boolean) {
+  if (!detail.value || (!linkOnly && !detail.value.pin)) return
+  const reservation = detail.value
+  copyLoading.value = true
+  copyError.value = ''
+  copyDone.value = ''
   try {
-    await $fetch(`/api/staff/guests/${detail.value.id}/send-pin`, { method: 'POST' })
-    sendPinDone.value = true
+    const { url } = await $fetch<{ url: string }>(`/api/staff/guests/${reservation.id}/portal-link`, { method: 'POST' })
+    const text = linkOnly ? url : guestAccessMessage({
+      first_name: reservation.firstName, door: reservation.door,
+      check_in: reservation.checkIn, check_out: reservation.checkOut,
+      access_valid_from: reservation.accessValidFrom, access_valid_until: reservation.accessValidUntil,
+      guest_lang: reservation.guestLang, guest_lang_override: reservation.guestLangOverride,
+    }, reservation.pin!, url)
+    await navigator.clipboard.writeText(text)
+    if (detail.value?.id === reservation.id) copyDone.value = linkOnly ? 'Povezava je kopirana.' : 'Sporočilo je kopirano.'
   } catch (err: any) {
-    sendPinError.value = err?.data?.statusMessage ?? 'Napaka'
+    if (detail.value?.id === reservation.id) copyError.value = err?.data?.statusMessage ?? 'Kopiranje ni uspelo. Dovoli dostop do odložišča in poskusi ponovno.'
   } finally {
-    sendPinLoading.value = false
-  }
-}
-
-async function createPin() {
-  if (!detail.value) return
-  pinLoading.value = true
-  pinError.value = ''
-  pinQueued.value = false
-  try {
-    await $fetch(`/api/staff/guests/${detail.value.id}/create-pin`, { method: 'POST' })
-    pinQueued.value = true
-    await Promise.all([refresh(), refreshGuests()])
-    const fresh = allReservations.value.find(r => r.id === detail.value!.id)
-    if (fresh) { detail.value = fresh; pinVisible.value = false }
-  } catch (err: any) {
-    pinError.value = err?.data?.statusMessage ?? 'Napaka'
-  } finally {
-    pinLoading.value = false
+    copyLoading.value = false
   }
 }
 
@@ -685,7 +651,7 @@ function statusClass(status: string) {
                   @click="copyEkeyFirstName"
                 >
                   <span class="drawer__ekey-field">First name</span>
-                  <span class="drawer__ekey-val">MPAUTO:{{ detail.bentralId }}, {{ detail.firstName }}</span>
+                  <span class="drawer__ekey-val">{{ ekeyManagedPrefix }}:{{ detail.bentralId }}, {{ detail.firstName }}</span>
                   <span class="drawer__ekey-icon">{{ ekeyFirstNameCopied ? '✓' : '⎘' }}</span>
                 </button>
                 <button
@@ -699,32 +665,6 @@ function statusClass(status: string) {
                 </button>
               </div>
             </div>
-          </div>
-
-          <div v-if="isAdmin" class="drawer__adopt">
-            <p class="drawer__extend-title">Prevzemi obstoječo eKey kodo</p>
-            <p class="drawer__adopt-help">
-              Najprej v eKey preimenuj gosta z zgornjima gumboma First name in Last name,
-              nato tukaj vnesi njegov obstoječi PIN. Čakajoča izdelava nove kode bo preklicana.
-            </p>
-            <div class="drawer__extend-field">
-              <label class="drawer__extend-label">Obstoječi 4-mestni PIN</label>
-              <input
-                v-model="adoptPin"
-                type="text"
-                inputmode="numeric"
-                maxlength="4"
-                autocomplete="off"
-                class="drawer__extend-input drawer__extend-input--pin"
-                placeholder="1234"
-                @input="adoptPin = adoptPin.replace(/\D/g, '').slice(0, 4)"
-              />
-            </div>
-            <button class="drawer__extend-btn" :disabled="adoptLoading || adoptPin.length !== 4" @click="adoptExistingPin">
-              {{ adoptLoading ? 'Prevzemam…' : 'Prevzemi obstoječo kodo' }}
-            </button>
-            <p v-if="adoptError" class="drawer__extend-error">{{ adoptError }}</p>
-            <p v-if="adoptSaved" class="drawer__extend-ok">✓ Koda je prevzeta in se ne bo poslala Orchestratorju</p>
           </div>
 
           <!-- PIN display -->
@@ -741,28 +681,23 @@ function statusClass(status: string) {
             <span v-else class="drawer__pin-pending">Nastavlja se…</span>
           </div>
 
-          <!-- PIN actions -->
           <div class="drawer__pin-actions">
             <button
-              class="drawer__pin-action-btn"
-              :class="detail.pin ? 'drawer__pin-action-btn--regen' : 'drawer__pin-action-btn--create'"
-              :disabled="pinLoading"
-              @click="createPin"
+              class="drawer__pin-action-btn drawer__pin-action-btn--send"
+              :disabled="copyLoading || !detail.pin"
+              @click="copyGuestMessage(false)"
             >
-              {{ pinLoading ? '…' : detail.pin ? 'Kreiraj nov PIN' : 'Kreiraj PIN' }}
+              Kopiraj sporočilo s PIN-om in povezavo
             </button>
             <button
-              v-if="detail.pin"
               class="drawer__pin-action-btn drawer__pin-action-btn--send"
-              :disabled="sendPinLoading"
-              @click="sendPin"
+              :disabled="copyLoading"
+              @click="copyGuestMessage(true)"
             >
-              {{ sendPinLoading ? '…' : 'Pripravi za Bentral' }}
+              Kopiraj povezavo do portala
             </button>
-            <p v-if="pinError" class="drawer__pin-action-msg drawer__pin-action-msg--error">{{ pinError }}</p>
-            <p v-if="pinQueued" class="drawer__pin-action-msg drawer__pin-action-msg--ok">✓ V pripravi…</p>
-            <p v-if="sendPinError" class="drawer__pin-action-msg drawer__pin-action-msg--error">{{ sendPinError }}</p>
-            <p v-if="sendPinDone" class="drawer__pin-action-msg drawer__pin-action-msg--ok">✓ PIN in sporočilo s povezavo sta dodana v vrsto za Bentral</p>
+            <p v-if="copyError" class="drawer__pin-action-msg drawer__pin-action-msg--error">{{ copyError }}</p>
+            <p v-if="copyDone" class="drawer__pin-action-msg drawer__pin-action-msg--ok">✓ {{ copyDone }}</p>
           </div>
 
           <!-- Adjust access times -->

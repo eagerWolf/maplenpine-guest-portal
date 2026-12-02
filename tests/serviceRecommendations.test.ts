@@ -81,3 +81,27 @@ it('uses language override, English fallback and a clean greeting without a name
     expect(text).not.toContain('undefined')
   }
 })
+
+it('sends a localized portal invitation without a PIN or validity details', () => {
+  const reservation = { first_name: 'Ana', door: 'Maple', check_in: '2027-01-01', check_out: '2027-01-03' } as Reservation
+  for (const language of ['sl', 'en', 'de', 'hr', 'sr', 'xx']) {
+    const text = guestAccessMessage({ ...reservation, guest_lang: language }, '9876', 'https://portal.test/guest/example', 'portal_only')
+    expect(text).toContain('Ana')
+    expect(text).toContain('https://portal.test/guest/example')
+    expect(text).not.toContain('9876')
+    expect(text).not.toContain('2027')
+    expect(text).not.toContain('undefined')
+  }
+})
+
+it('uses English for German-language reservations and overrides for every Bentral message kind', () => {
+  const base = { first_name: 'Anna', door: 'Maple', check_in: '2027-01-01', check_out: '2027-01-03', guest_lang: 'de' } as Reservation
+  for (const kind of ['created', 'updated', 'replaced', 'portal_only'] as const) {
+    for (const reservation of [base, { ...base, guest_lang: 'sl', guest_lang_override: 'de' }]) {
+      const text = guestAccessMessage(reservation, '9876', 'https://portal.test/guest/example', kind)
+      expect(text).toContain('Hi Anna,')
+      expect(text).not.toContain('Hallo')
+      expect(text).toContain('personal guest portal')
+    }
+  }
+})
