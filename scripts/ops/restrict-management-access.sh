@@ -23,7 +23,7 @@ cat > /etc/caddy/Caddyfile <<'CADDY'
   path /admin /admin/* /api/admin /api/admin/* /login /activate /forgot-password /reset-password /api/auth /api/auth/* /api/_auth /api/_auth/*
   not remote_ip 193.77.82.34/32
  }
- respond @blocked_management "Dostop je dovoljen samo prek VPN-ja." 403
+ respond @blocked_management "Not Found" 404
  header X-Robots-Tag "noindex, nofollow"
 }
 guesttest.maplenpine.com {
