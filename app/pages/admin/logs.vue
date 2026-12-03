@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLogTimestamp } from '#shared/logTimestamp'
 definePageMeta({ middleware: ['auth', 'admin'] })
 
 // --- Jobs (PIN generation events) ---
@@ -57,15 +58,12 @@ function syncMessage(run: { isError: boolean; tier: string; from: string | null;
   return `${who} sync (${run.tier}) — ${parts.join(', ')}`
 }
 
-function fmtTs(ts: string) {
-  return ts.slice(0, 16).replace('T', ' ')
-}
-
 const jobTotalPages = computed(() => Math.ceil((jobData.value?.total ?? 0) / perPage))
 </script>
 
 <template>
   <div class="space-y-8">
+    <p class="text-xs text-stone-500">Časi so prikazani v časovnem pasu Europe/Ljubljana (slovenski čas).</p>
 
     <!-- Sync runs -->
     <div>
@@ -86,7 +84,7 @@ const jobTotalPages = computed(() => Math.ceil((jobData.value?.total ?? 0) / per
             <p class="text-sm text-stone-700 leading-snug">{{ syncMessage(run) }}</p>
             <p v-if="run.isError && run.error" class="text-xs text-red-600 mt-0.5 break-all">{{ run.error }}</p>
           </div>
-          <span class="text-xs text-stone-400 whitespace-nowrap font-mono flex-shrink-0 mt-0.5">{{ fmtTs(run.createdAt) }}</span>
+          <span :title="run.createdAt" class="text-xs text-stone-400 whitespace-nowrap font-mono flex-shrink-0 mt-0.5">{{ formatLogTimestamp(run.createdAt) }}</span>
         </div>
         <div v-if="syncPending" class="px-4 py-5 text-center text-stone-400 text-sm">Nalagam…</div>
         <div v-else-if="!syncData?.runs?.length" class="px-4 py-5 text-center text-stone-400 text-sm">
@@ -132,7 +130,7 @@ const jobTotalPages = computed(() => Math.ceil((jobData.value?.total ?? 0) / per
                 </span>
               </td>
               <td class="px-4 py-3 text-stone-500 text-xs">{{ triggeredByLabel(job.triggered_by) }}</td>
-              <td class="px-4 py-3 text-stone-400 text-xs whitespace-nowrap">{{ fmtTs(job.created_at) }}</td>
+              <td :title="job.created_at" class="px-4 py-3 text-stone-400 text-xs whitespace-nowrap">{{ formatLogTimestamp(job.created_at) }}</td>
               <td class="px-4 py-3 text-maple-600 text-xs max-w-xs truncate">{{ job.reason ?? '' }}</td>
             </tr>
           </tbody>
