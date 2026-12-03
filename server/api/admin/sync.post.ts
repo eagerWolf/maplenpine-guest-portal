@@ -7,9 +7,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const { tier } = await readBody<{ tier?: 'hot' | 'warm' | 'cold' | 'all' }>(event)
-  const syncTier = tier ?? 'hot'
+  const syncTier = 'all' as const
 
-  if (!['hot', 'warm', 'cold', 'all'].includes(syncTier)) {
+  if (tier && !['hot', 'warm', 'cold', 'all'].includes(tier)) {
     throw createError({ statusCode: 400, statusMessage: 'Neveljavno obdobje sinhronizacije.' })
   }
   const result = await syncBentral(syncTier, `manual:${session.user.email}`)

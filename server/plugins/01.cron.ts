@@ -36,12 +36,22 @@ export default defineNitroPlugin(() => {
   }
   if (!backgroundDisabled || process.env.PORTAL_BENTRAL_SYNC_ENABLED === 'true') {
     const tick = createBentralScheduler({
-      settings: () => Object.fromEntries((getDb().prepare('SELECT key, value FROM app_settings WHERE key IN (\'auto_sync_bentral\', \'hot_interval_minutes\', \'warm_interval_hours\', \'cold_interval_hours\')').all() as Array<{key: string; value: string}>).map(row => [row.key, row.value])),
+      settings: () => ({ auto_sync_bentral: (getDb().prepare("SELECT value FROM app_settings WHERE key='auto_sync_bentral'").get() as {value:string}|undefined)?.value ?? '1' }),
+      readState: () => {
+        const rows = getDb().prepare("SELECT key,value FROM app_settings WHERE key IN ('bentral_sync_last_attempt','bentral_sync_last_success')").all() as Array<{key:string;value:string}>
+        const values = Object.fromEntries(rows.map(row => [row.key, Number(row.value)]))
+        return { lastAttempt: values.bentral_sync_last_attempt, lastSuccess: values.bentral_sync_last_success }
+      },
+      writeState: state => {
+        const stmt = getDb().prepare('INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at')
+        if (state.lastAttempt !== undefined) stmt.run('bentral_sync_last_attempt', String(state.lastAttempt), new Date().toISOString())
+        if (state.lastSuccess !== undefined) stmt.run('bentral_sync_last_success', String(state.lastSuccess), new Date().toISOString())
+      },
       run: async tier => { await syncBentral(tier) },
     })
     cron.schedule('* * * * *', () => { tick().catch(err => console.error('[cron:bentral]', err)) })
-    setImmediate(() => { tick(true).catch(err => console.error('[cron:bentral:startup]', err)) })
-    console.log('[cron] Bentral sync enabled; live intervals from settings')
+    setImmediate(() => { tick().catch(err => console.error('[cron:bentral:startup]', err)) })
+    console.log('[cron] Bentral sync enabled; all reservations every 10 minutes, persisted schedule')
   }
   if (process.env.PORTAL_DISABLE_BACKGROUND_TASKS === 'true') {
     // Explicit opt-in for testing delivery while reservation sync, cleanup,

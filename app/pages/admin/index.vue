@@ -101,7 +101,7 @@ const syncDone = ref(false)
 const syncError = ref('')
 const syncSummary = ref('')
 
-async function triggerSync(tier: 'hot' | 'all' = 'hot') {
+async function triggerSync(tier: 'hot' | 'all' = 'all') {
   syncLoading.value = true
   syncDone.value = false
   syncError.value = ''
@@ -386,13 +386,12 @@ function statusClass(status: string) {
         v-if="isAdmin"
         class="inline-flex items-center gap-2 text-sm bg-pine-600 hover:bg-pine-700 text-white px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
         :disabled="syncLoading"
-        @click="triggerSync('hot')"
+        @click="triggerSync('all')"
       >
         <span v-if="syncLoading">Sinhronizacija…</span>
         <span v-else-if="syncDone">✓ Sinhronizirano</span>
-        <span v-else>↻ Sinhroniziraj do 3 dni</span>
+        <span v-else>↻ Sinhroniziraj vse rezervacije</span>
       </button>
-      <button v-if="isAdmin" :disabled="syncLoading" @click="triggerSync('all')" class="text-sm border border-pine-600 text-pine-700 px-3 py-1.5 rounded-lg disabled:opacity-50">Sinhroniziraj vsa obdobja</button>
     </div>
     <p v-if="syncError" role="alert" class="text-sm text-red-700">{{ syncError }}</p>
     <p v-else-if="syncSummary" role="status" class="text-sm text-pine-700">{{ syncSummary }}</p>
@@ -419,7 +418,7 @@ function statusClass(status: string) {
       <div class="tier-card">
         <div class="tier-card__header">
           <span class="tier-dot tier-dot--hot" />
-          <span class="tier-card__title">Hot · do 3 dni</span>
+          <span class="tier-card__title">Prihodi do 3 dni</span>
         </div>
         <div class="tier-card__num">{{ syncStats.hot.total }}</div>
         <div class="tier-card__sub">rezervacij</div>
@@ -430,7 +429,7 @@ function statusClass(status: string) {
       <div class="tier-card">
         <div class="tier-card__header">
           <span class="tier-dot tier-dot--warm" />
-          <span class="tier-card__title">Warm · 4–14 dni</span>
+          <span class="tier-card__title">Prihodi čez 4–14 dni</span>
         </div>
         <div class="tier-card__num">{{ syncStats.warm.total }}</div>
         <div class="tier-card__sub">rezervacij</div>
@@ -441,7 +440,7 @@ function statusClass(status: string) {
       <div class="tier-card">
         <div class="tier-card__header">
           <span class="tier-dot tier-dot--cold" />
-          <span class="tier-card__title">Cold · več kot 14 dni</span>
+          <span class="tier-card__title">Prihodi čez več kot 14 dni</span>
         </div>
         <div class="tier-card__num">{{ syncStats.cold.total }}</div>
         <div class="tier-card__sub">rezervacij</div>

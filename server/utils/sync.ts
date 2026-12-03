@@ -151,6 +151,10 @@ export async function syncBentral(tier: Tier, triggeredBy = 'cron'): Promise<{ f
   db.prepare(`INSERT INTO audit_log (action, user_email, detail, created_at) VALUES (?, ?, ?, ?)`)
     .run('sync_run', triggeredBy, JSON.stringify({ tier, from, to, fetched: bentralReservations.length, inserted, updated, cancelled }), now())
 
+  if (tier === 'all') {
+    db.prepare('INSERT INTO app_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at')
+      .run('bentral_sync_last_success', String(Date.now()), now())
+  }
   console.log(`[sync:${tier}] Done — fetched ${bentralReservations.length}, inserted ${inserted}, updated ${updated}, cancelled ${cancelled}`)
   return { fetched: bentralReservations.length, inserted, updated, cancelled }
 }

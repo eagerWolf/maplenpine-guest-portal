@@ -1,32 +1,29 @@
-import { bentralIntervals } from '../../shared/bentralIntervals'
+export const BENTRAL_SYNC_INTERVAL_MS = 10 * 60_000
+export interface BentralScheduleState { lastAttempt?: number; lastSuccess?: number }
 
-type Tier = 'hot' | 'warm' | 'cold'
-
-// Read settings on each tick: arbitrary hour intervals work without cron-field
-// truncation, and saves take effect without restarting the process.
+// Persist both outcomes and attempts so reboot cannot postpone a due sync or
+// turn an outage into an immediate retry loop.
 export function createBentralScheduler(options: {
   settings: () => Record<string, string>
-  run: (tier: Tier) => Promise<void>
+  readState: () => BentralScheduleState
+  writeState: (state: BentralScheduleState) => void
+  run: (tier: 'all') => Promise<void>
   now?: () => number
 }) {
   const clock = options.now ?? Date.now
-  const last = { hot: clock(), warm: clock(), cold: clock() }
   let busy = false
-  return async (startup = false) => {
-    const settings = options.settings()
-    if (busy || settings.auto_sync_bentral === '0') return
+  return async () => {
+    if (busy || options.settings().auto_sync_bentral === '0') return
     const time = clock()
-    const intervals = bentralIntervals(settings)
-    const due = (['hot', 'warm', 'cold'] as const).filter(t => time - last[t] >= intervals[t] || (startup && t === 'hot'))
-    if (!due.length) return
+    const state = options.readState()
+    const timestamps = [state.lastAttempt, state.lastSuccess]
+      .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value <= time)
+    if (timestamps.length && time - Math.max(...timestamps) < BENTRAL_SYNC_INTERVAL_MS) return
     busy = true
-    let failure: unknown
     try {
-      for (const tier of due) {
-        last[tier] = time
-        try { await options.run(tier) } catch (err) { failure = err }
-      }
-      if (failure) throw failure
+      options.writeState({ lastAttempt: time })
+      await options.run('all')
+      options.writeState({ lastSuccess: clock() })
     } finally { busy = false }
   }
 }

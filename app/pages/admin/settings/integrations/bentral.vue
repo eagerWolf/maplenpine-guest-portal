@@ -11,9 +11,6 @@ const form = reactive({
   bentral_checkout_time: '',
   checkin_offset_minutes: '',
   checkout_offset_minutes: '',
-  hot_interval_minutes: '',
-  warm_interval_hours: '',
-  cold_interval_hours: '',
   auto_sync_bentral: '1',
 })
 
@@ -26,9 +23,6 @@ watch(settings, (s) => {
   form.bentral_checkout_time = s.bentral_checkout_time ?? '11:00'
   form.checkin_offset_minutes = s.checkin_offset_minutes ?? '-120'
   form.checkout_offset_minutes = s.checkout_offset_minutes ?? '30'
-  form.hot_interval_minutes = s.hot_interval_minutes ?? '30'
-  form.warm_interval_hours = s.warm_interval_hours ?? '5'
-  form.cold_interval_hours = s.cold_interval_hours ?? '24'
   form.auto_sync_bentral = s.auto_sync_bentral ?? '1'
 }, { immediate: true })
 
@@ -161,26 +155,10 @@ function accessPreview(time: string, offset: number): string {
 
     <!-- Sync intervals -->
     <div class="bg-white rounded-xl border border-stone-200 p-6">
-      <h2 class="font-medium text-stone-700 mb-1">Intervali sinhronizacije</h2>
-      <p class="text-xs text-stone-400 mb-4">Spremembe veljajo brez ponovnega zagona. Urnik se preveri vsako minuto; sočasni prenosi se ne prekrivajo.</p>
-      <p v-if="settings?.bentral_sync_available === '0'" class="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mb-4">Samodejna sinhronizacija je onemogočena na strežniku. Spodnje stikalo je ne more vključiti.</p>
-      <div class="space-y-4">
-        <div>
-          <label class="block text-sm font-medium text-stone-600 mb-1">Hot tier — interval (min)</label>
-          <input v-model="form.hot_interval_minutes" type="number" min="5" max="120" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-pine-500" />
-          <p class="text-xs text-stone-400 mt-1">Trenutna bivanja in prihodi do 3 dni vnaprej · privzeto 30 min</p>
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-stone-600 mb-1">Warm tier — interval (ure)</label>
-          <input v-model="form.warm_interval_hours" type="number" min="1" max="24" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-pine-500" />
-          <p class="text-xs text-stone-400 mt-1">Prihodi od 4. do vključno 14. dne vnaprej · privzeto 5 ur</p>
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-stone-600 mb-1">Cold tier — interval (ure)</label>
-          <input v-model="form.cold_interval_hours" type="number" min="12" max="168" class="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-pine-500" />
-          <p class="text-xs text-stone-400 mt-1">Prihodi več kot 14 dni vnaprej · privzeto 24 ur</p>
-        </div>
-      </div>
+      <h2 class="font-medium text-stone-700 mb-1">Sinhronizacija vseh rezervacij</h2>
+      <p class="text-sm text-stone-600">Vse trenutne in prihodnje rezervacije se preverijo vsakih <strong>10 minut</strong>, vključno s spremembami in odpovedmi.</p>
+      <p class="text-xs text-stone-400 mt-2">Čas zadnjega prenosa je shranjen v bazi. Po ponovnem zagonu se zapadli prenos izvede takoj; sicer se ohrani preostali čas do naslednjega. Urnik se preveri vsako minuto.</p>
+      <p v-if="settings?.bentral_sync_available === '0'" class="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-4">Samodejna sinhronizacija je onemogočena na strežniku. Spodnje stikalo je ne more vključiti.</p>
     </div>
 
     <!-- Automation toggles -->
@@ -191,7 +169,7 @@ function accessPreview(time: string, offset: number): string {
         <label class="flex items-center justify-between gap-4 cursor-pointer">
           <div>
             <div class="text-sm font-medium text-stone-700">Avtomatska sinhronizacija iz Bentrala</div>
-            <div class="text-xs text-stone-400 mt-0.5">Cron naloge (hot / warm / cold) se izvajajo samodejno</div>
+            <div class="text-xs text-stone-400 mt-0.5">Enoten prenos vseh rezervacij vsakih 10 minut</div>
           </div>
           <button
             type="button"

@@ -235,9 +235,6 @@ export function getSettings(): Record<string, string> {
     bentral_checkout_time: '11:00',
     checkin_offset_minutes: '-120',
     checkout_offset_minutes: '30',
-    hot_interval_minutes: '30',
-    warm_interval_hours: '5',
-    cold_interval_hours: '24',
     contact_phone: '',
     property_nav_url: '',
   }
