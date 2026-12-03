@@ -11,6 +11,7 @@ const form = reactive({
   bentral_checkout_time: '',
   checkin_offset_minutes: '',
   checkout_offset_minutes: '',
+  bentral_sync_interval_minutes: '10',
   auto_sync_bentral: '1',
 })
 
@@ -23,6 +24,7 @@ watch(settings, (s) => {
   form.bentral_checkout_time = s.bentral_checkout_time ?? '11:00'
   form.checkin_offset_minutes = s.checkin_offset_minutes ?? '-120'
   form.checkout_offset_minutes = s.checkout_offset_minutes ?? '30'
+  form.bentral_sync_interval_minutes = s.bentral_sync_interval_minutes ?? '10'
   form.auto_sync_bentral = s.auto_sync_bentral ?? '1'
 }, { immediate: true })
 
@@ -156,7 +158,10 @@ function accessPreview(time: string, offset: number): string {
     <!-- Sync intervals -->
     <div class="bg-white rounded-xl border border-stone-200 p-6">
       <h2 class="font-medium text-stone-700 mb-1">Sinhronizacija vseh rezervacij</h2>
-      <p class="text-sm text-stone-600">Vse trenutne in prihodnje rezervacije se preverijo vsakih <strong>10 minut</strong>, vključno s spremembami in odpovedmi.</p>
+      <p class="text-sm text-stone-600">Enoten prenos vseh trenutnih in prihodnjih rezervacij, vključno s spremembami in odpovedmi.</p>
+      <label for="bentral-sync-minutes" class="mt-4 block text-sm font-medium text-stone-600">Interval sinhronizacije (minute)</label>
+      <input id="bentral-sync-minutes" v-model="form.bentral_sync_interval_minutes" type="number" min="1" max="1440" step="1" required class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pine-500" />
+      <p class="mt-1 text-xs text-stone-400">Od 1 do 1440 minut · privzeto 10 minut. Po shranjevanju velja brez ponovnega zagona.</p>
       <p class="text-xs text-stone-400 mt-2">Čas zadnjega prenosa je shranjen v bazi. Po ponovnem zagonu se zapadli prenos izvede takoj; sicer se ohrani preostali čas do naslednjega. Urnik se preveri vsako minuto.</p>
       <p v-if="settings?.bentral_sync_available === '0'" class="text-sm text-amber-800 bg-amber-50 p-3 rounded-lg mt-4">Samodejna sinhronizacija je onemogočena na strežniku. Spodnje stikalo je ne more vključiti.</p>
     </div>
@@ -169,7 +174,7 @@ function accessPreview(time: string, offset: number): string {
         <label class="flex items-center justify-between gap-4 cursor-pointer">
           <div>
             <div class="text-sm font-medium text-stone-700">Avtomatska sinhronizacija iz Bentrala</div>
-            <div class="text-xs text-stone-400 mt-0.5">Enoten prenos vseh rezervacij vsakih 10 minut</div>
+            <div class="text-xs text-stone-400 mt-0.5">Enoten prenos vseh rezervacij v nastavljenem intervalu</div>
           </div>
           <button
             type="button"

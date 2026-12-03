@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { createBentralScheduler, type BentralScheduleState } from '../server/utils/bentralScheduler'
+import { validBentralSyncMinutes, bentralSyncIntervalMs } from '../shared/bentralSyncInterval'
+
+it('validates whole minutes and falls back safely for invalid stored values', () => {
+  for (const value of ['', 0, -1, 1.5, 1441, null, true, [], {}, 'NaN']) expect(validBentralSyncMinutes(value)).toBe(false)
+  for (const value of ['1', 10, '60', 1440]) expect(validBentralSyncMinutes(value)).toBe(true)
+  expect(bentralSyncIntervalMs('invalid')).toBe(600_000)
+})
 
 function fixture() {
   const db = new Database(':memory:')
@@ -17,6 +24,28 @@ function fixture() {
   }
   return { db, options, runs, advance: (ms:number) => { time += ms }, enable: (value:string) => { enabled=value } }
 }
+
+it('uses a changed interval without reboot and keeps it effective after scheduler recreation', async () => {
+  const f = fixture()
+  let minutes = '30'
+  f.options.settings = () => ({auto_sync_bentral:'1', bentral_sync_interval_minutes:minutes})
+  const tick = createBentralScheduler(f.options)
+  await tick()
+  f.advance(600_000)
+  await tick()
+  expect(f.runs).toHaveLength(1)
+  minutes = '5'
+  await tick()
+  expect(f.runs).toHaveLength(2)
+  minutes = '60'
+  f.advance(30 * 60_000)
+  await createBentralScheduler(f.options)()
+  expect(f.runs).toHaveLength(2)
+  f.advance(30 * 60_000)
+  await createBentralScheduler(f.options)()
+  expect(f.runs).toHaveLength(3)
+  f.db.close()
+})
 
 it('syncs every reservation and preserves the remaining interval across scheduler recreation', async () => {
   const f = fixture()

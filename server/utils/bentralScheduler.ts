@@ -1,4 +1,4 @@
-export const BENTRAL_SYNC_INTERVAL_MS = 10 * 60_000
+import { bentralSyncIntervalMs } from '../../shared/bentralSyncInterval'
 export interface BentralScheduleState { lastAttempt?: number; lastSuccess?: number }
 
 // Persist both outcomes and attempts so reboot cannot postpone a due sync or
@@ -13,12 +13,13 @@ export function createBentralScheduler(options: {
   const clock = options.now ?? Date.now
   let busy = false
   return async () => {
-    if (busy || options.settings().auto_sync_bentral === '0') return
+    const settings = options.settings()
+    if (busy || settings.auto_sync_bentral === '0') return
     const time = clock()
     const state = options.readState()
     const timestamps = [state.lastAttempt, state.lastSuccess]
       .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value <= time)
-    if (timestamps.length && time - Math.max(...timestamps) < BENTRAL_SYNC_INTERVAL_MS) return
+    if (timestamps.length && time - Math.max(...timestamps) < bentralSyncIntervalMs(settings.bentral_sync_interval_minutes)) return
     busy = true
     try {
       options.writeState({ lastAttempt: time })

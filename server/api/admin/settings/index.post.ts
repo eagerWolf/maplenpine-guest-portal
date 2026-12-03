@@ -1,3 +1,4 @@
+import { validBentralSyncMinutes } from '../../../../shared/bentralSyncInterval'
 import { notificationEvents, validateNotificationTemplate } from '../../../../shared/notificationTemplates'
 import { validateBentralUnitIds } from '../../../utils/bentralUnits'
 import { recommendationKeys } from '../../../../shared/serviceRecommendations'
@@ -18,6 +19,7 @@ const ALLOWED_KEYS = [
   'instagram_url',
   'facebook_url',
   'auto_sync_bentral',
+  'bentral_sync_interval_minutes',
   'auto_publish_ekey',
   'orchestrator_api_key',
   'orchestrator_lease_minutes',
@@ -60,6 +62,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody<Record<string, string>>(event)
+  if (body.bentral_sync_interval_minutes !== undefined && !validBentralSyncMinutes(body.bentral_sync_interval_minutes)) {
+    throw createError({statusCode:400,statusMessage:'Interval sinhronizacije mora biti celo število od 1 do 1440 minut.'})
+  }
   for (const name of Object.keys(notificationEvents)) {
     const value = body[`notification_template_${name}`]
     if (value !== undefined && !validateNotificationTemplate(value)) throw createError({statusCode:400,statusMessage:'Predloga mora vsebovati {title}, {details} in {link}, največ 1500 znakov.'})

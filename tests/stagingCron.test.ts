@@ -20,7 +20,7 @@ it('Bentral-only staging opt-in starts sync without delivery, cleanup or publish
   vi.stubEnv('PORTAL_INTEGRATION_OUTBOX_ENABLED', 'false')
   vi.stubGlobal('defineNitroPlugin', (callback: () => void) => callback)
   const immediate = vi.spyOn(globalThis, 'setImmediate').mockImplementation((() => ({}) as NodeJS.Immediate) as typeof setImmediate)
-  vi.mocked(getDb).mockReturnValue({ prepare: () => ({ all: () => [], get: () => ({value:'1'}), run: () => ({changes:1}) }) } as unknown as ReturnType<typeof getDb>)
+  vi.mocked(getDb).mockReturnValue({ prepare: () => ({ all: () => [{key:'auto_sync_bentral',value:'1'}], get: () => ({value:'1'}), run: () => ({changes:1}) }) } as unknown as ReturnType<typeof getDb>)
   const plugin = (await import('../server/plugins/01.cron')).default as unknown as () => void
   plugin()
   expect(calls.schedule).toHaveBeenCalledTimes(1)

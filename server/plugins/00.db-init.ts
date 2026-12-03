@@ -366,6 +366,7 @@ export default defineNitroPlugin(() => {
     ['housekeeper_whatsapp', ''],
     ['instagram_url', 'https://www.instagram.com/maple.and.pine.bled/'],
     ['facebook_url', 'https://www.facebook.com/mapleandpinebled'],
+    ['bentral_sync_interval_minutes', '10'],
     ['auto_sync_bentral', '1'],
     ['auto_publish_ekey', '1'],
     ['orchestrator_api_key', ''],

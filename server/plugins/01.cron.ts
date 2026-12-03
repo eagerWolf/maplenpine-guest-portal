@@ -36,7 +36,7 @@ export default defineNitroPlugin(() => {
   }
   if (!backgroundDisabled || process.env.PORTAL_BENTRAL_SYNC_ENABLED === 'true') {
     const tick = createBentralScheduler({
-      settings: () => ({ auto_sync_bentral: (getDb().prepare("SELECT value FROM app_settings WHERE key='auto_sync_bentral'").get() as {value:string}|undefined)?.value ?? '1' }),
+      settings: () => Object.fromEntries((getDb().prepare("SELECT key,value FROM app_settings WHERE key IN ('auto_sync_bentral','bentral_sync_interval_minutes')").all() as Array<{key:string;value:string}>).map(row => [row.key,row.value])),
       readState: () => {
         const rows = getDb().prepare("SELECT key,value FROM app_settings WHERE key IN ('bentral_sync_last_attempt','bentral_sync_last_success')").all() as Array<{key:string;value:string}>
         const values = Object.fromEntries(rows.map(row => [row.key, Number(row.value)]))
@@ -51,7 +51,7 @@ export default defineNitroPlugin(() => {
     })
     cron.schedule('* * * * *', () => { tick().catch(err => console.error('[cron:bentral]', err)) })
     setImmediate(() => { tick().catch(err => console.error('[cron:bentral:startup]', err)) })
-    console.log('[cron] Bentral sync enabled; all reservations every 10 minutes, persisted schedule')
+    console.log('[cron] Bentral sync enabled; all reservations at configured minute interval, persisted schedule')
   }
   if (process.env.PORTAL_DISABLE_BACKGROUND_TASKS === 'true') {
     // Explicit opt-in for testing delivery while reservation sync, cleanup,
