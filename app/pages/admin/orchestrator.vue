@@ -26,7 +26,7 @@ interface OutboxItem {
 }
 
 const { data, refresh, pending } = await useFetch<{
-  watchdog: {reported:boolean;ready:boolean;label:string;lastReport:string|null;rebootEnabled:boolean;incident:{startedAt:string;rebootAt?:string;failedAt?:string;resolvedAt?:string}|null}
+  watchdog: {alertDelayMinutes:number;reported:boolean;ready:boolean;label:string;lastReport:string|null;rebootEnabled:boolean;incident:{startedAt:string;rebootAt?:string;failedAt?:string;resolvedAt?:string}|null}
   jobs: OrchestratorJob[]
   autoPublishEnabled: boolean
   orchestratorApiKey: string
@@ -44,11 +44,11 @@ const copiedId = ref<number | null>(null)
 const copiedAll = ref(false)
 const jobActionError = ref('')
 const dismissingId = ref<number | null>(null)
-const settingsForm = reactive({ auto_publish_ekey: '1', orchestrator_api_key: '', orchestrator_lease_minutes: '30', orchestrator_max_attempts: '5' })
+const settingsForm = reactive({ auto_publish_ekey: '1', orchestrator_api_key: '', orchestrator_lease_minutes: '30', orchestrator_max_attempts: '5', orchestrator_alert_delay_minutes: '10' })
 const savingSettings = ref(false)
 const settingsSaved = ref(false)
 const settingsError = ref('')
-watch(data, value => { if (!value) return; settingsForm.auto_publish_ekey=value.autoPublishEnabled?'1':'0'; settingsForm.orchestrator_api_key=value.orchestratorApiKey; settingsForm.orchestrator_lease_minutes=value.orchestratorLeaseMinutes; settingsForm.orchestrator_max_attempts=value.orchestratorMaxAttempts }, {immediate:true})
+watch(data, value => { if (!value) return; settingsForm.orchestrator_alert_delay_minutes=String(value.watchdog?.alertDelayMinutes ?? 10); settingsForm.auto_publish_ekey=value.autoPublishEnabled?'1':'0'; settingsForm.orchestrator_api_key=value.orchestratorApiKey; settingsForm.orchestrator_lease_minutes=value.orchestratorLeaseMinutes; settingsForm.orchestrator_max_attempts=value.orchestratorMaxAttempts }, {immediate:true})
 
 function fmtJson(value: unknown) {
   return JSON.stringify(value, null, 2)
@@ -56,7 +56,7 @@ function fmtJson(value: unknown) {
 async function saveSettings() {
   savingSettings.value=true;settingsSaved.value=false;settingsError.value=''
   if(settingsForm.auto_publish_ekey==='1'&&!settingsForm.orchestrator_api_key.trim()){settingsError.value='Token je obvezen, ko je avtomatska obdelava vključena.';savingSettings.value=false;return}
-  try { await $fetch('/api/admin/settings',{method:'POST',body:{...settingsForm}}); settingsSaved.value=true;await refresh();setTimeout(()=>settingsSaved.value=false,3000) }
+  try { await $fetch('/api/admin/settings',{method:'POST',body:{...settingsForm,orchestrator_alert_delay_minutes:String(settingsForm.orchestrator_alert_delay_minutes)}}); settingsSaved.value=true;await refresh();setTimeout(()=>settingsSaved.value=false,3000) }
   catch(err:any){settingsError.value=err?.data?.statusMessage??'Napaka pri shranjevanju'} finally{savingSettings.value=false}
 }
 
@@ -154,6 +154,7 @@ function heartbeatState(lastSeen: string | null | undefined) {
     <div class="rounded-xl border px-4 py-3 text-sm" :class="data?.watchdog?.ready ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-900'">
       <p class="font-medium">Watchdog: {{ data?.watchdog?.label || 'Stanje še ni na voljo.' }}</p>
       <p v-if="data?.watchdog?.lastReport" class="mt-1">Zadnje preverjanje namizja: {{ fmtTs(data.watchdog.lastReport) }}</p>
+      <p class="mt-1">Opozorilo po {{ data?.watchdog?.alertDelayMinutes ?? 10 }} minutah neprekinjene težave. Ob krajšem izpadu WhatsApp obvestila ni.</p>
       <p class="mt-1">{{ data?.watchdog?.rebootEnabled ? 'Po eni uri neprekinjene težave: največ en varen reboot. Preverjanje obnove: 5 minut.' : 'Samodejni reboot je izključen.' }}</p>
       <p v-if="data?.watchdog?.incident && !data.watchdog.incident.resolvedAt" class="mt-1">Težava od {{ fmtTs(data.watchdog.incident.startedAt) }}<span v-if="data.watchdog.incident.rebootAt"> · reboot odobren {{ fmtTs(data.watchdog.incident.rebootAt) }}</span><span v-if="data.watchdog.incident.failedAt"> · obnova ni potrjena, potreben je ročni pregled</span></p>
     </div>
@@ -167,6 +168,10 @@ function heartbeatState(lastSeen: string | null | undefined) {
       <label class="block text-sm font-medium text-stone-600">Ponovni prevzem po (minutah)
         <input v-model="settingsForm.orchestrator_lease_minutes" type="number" min="15" max="1440" step="1" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pine-500" />
         <span class="mt-1 block text-xs font-normal text-stone-400">Če Orchestrator po prevzemu ne vrne rezultata, portal po tem času opravilo ponovno ponudi. Priporočeno: 30 minut.</span>
+      </label>
+      <label class="block text-sm font-medium text-stone-600">Zamik opozorila o workerju (minute)
+        <input v-model="settingsForm.orchestrator_alert_delay_minutes" type="number" min="0" max="60" step="1" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm" />
+        <span class="mt-1 block text-xs font-normal text-stone-500">Privzeto 10 minut. 0 pomeni takojšnje opozorilo. Preverjanje in enourni rok za reboot ostaneta nespremenjena.</span>
       </label>
       <label class="block text-sm font-medium text-stone-600">Največ poskusov
         <input v-model="settingsForm.orchestrator_max_attempts" type="number" min="1" max="20" step="1" class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-pine-500" />

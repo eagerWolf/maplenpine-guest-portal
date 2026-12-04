@@ -3,6 +3,7 @@ import { getDb, now } from '../db/index'
 import { isActiveToday } from './dateRange'
 import { normalizeLocalizedLabel } from './localized'
 import { getSettingValue } from './secretSettings'
+import { instagramFeed, instagramLimits } from './instagram'
 import { sortGuestNews, type NewsTag } from '../../shared/news'
 
 export const WEBSITE_EXPORT_SCHEMA_VERSION = 1
@@ -89,7 +90,13 @@ export function buildWebsiteExport(date = new Intl.DateTimeFormat('en-CA', {time
     .filter(row => active(row, date)).map(row => ({...row, tags: parseJson<NewsTag[]>(row.tags, [])})), date)
     .map(row => ({ id: row.id, title: parseJson(row.title, {}), content: parseJson(row.content, {}), tags: row.tags, createdAt: row.created_at }))
 
+  const { profileUrl, posts } = instagramFeed()
+  const portalUrl = setting('website_portal_public_url').replace(/\/$/, '')
+  const instagramPosts = portalUrl ? posts.slice(0, instagramLimits().website)
+    .map(post => ({ ...post, imageUrl: `${portalUrl}${post.imageUrl}` })) : []
+
   const content = {
+    ...(instagramPosts.length ? { instagram: { profileUrl }, instagramPosts } : {}),
     schemaVersion: WEBSITE_EXPORT_SCHEMA_VERSION,
     generatedAt: now(),
     effectiveDate: date,

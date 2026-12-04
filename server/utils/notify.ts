@@ -1,8 +1,8 @@
+import { linkDelivery } from './whatsappDelivery'
 import { formatStaffNotification } from './notificationTemplates'
 import { messagingEnabled, workerAlertsEnabled, isWorkerAlert } from './servicePolicy'
 import { getDb, now } from '../db/index'
 import { getWhatsAppProvider } from './whatsapp'
-import { getEmailConfig, sendEmail } from './email'
 
 export type NotificationEvent =
   | 'job_failed'
@@ -46,6 +46,7 @@ function logEntry(opts: {
   recipient: string
   subject: string | null
   body: string
+  receipt?:unknown
   status: 'sent' | 'failed'
   error?: string
   userId?: number
@@ -53,7 +54,7 @@ function logEntry(opts: {
   referenceId?: number
 }): void {
   const db = getDb()
-  db.prepare(`
+  const result=db.prepare(`
     INSERT INTO notification_log
       (user_id, user_email, channel, event_type, recipient, subject, body, status, error, reference_id, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -70,6 +71,7 @@ function logEntry(opts: {
     opts.referenceId ?? null,
     now(),
   )
+  linkDelivery(result.lastInsertRowid,opts.receipt)
 }
 
 export async function notifyAdmins(opts: {
@@ -84,7 +86,6 @@ export async function notifyAdmins(opts: {
     if (opts.requireDelivery) throw new Error('Portal messaging is disabled')
     return
   }
-  const emailConfig = getEmailConfig()
   const db = getDb()
 
   type UserRow = { id: number; email: string; notification_level: string; whatsapp_phone: string | null }
@@ -111,34 +112,15 @@ export async function notifyAdmins(opts: {
   let succeeded = 0
 
   await Promise.allSettled(eligible.map(async (user) => {
-    if (emailConfig.configured && !user.email.endsWith('@staff.invalid')) {
-      attempted++
-      try {
-        await sendEmail({
-          apiKey: emailConfig.apiKey,
-          from: emailConfig.from,
-          to: user.email,
-          subject: opts.subject,
-          html: opts.emailHtml,
-        })
-        logEntry({ channel: 'email', event: opts.event, recipient: user.email, subject: opts.subject, body: opts.emailHtml, status: 'sent', userId: user.id, userEmail: user.email })
-        succeeded++
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        logEntry({ channel: 'email', event: opts.event, recipient: user.email, subject: opts.subject, body: opts.emailHtml, status: 'failed', error: msg, userId: user.id, userEmail: user.email })
-        console.error(`[notify:email] ${opts.event} → ${user.email}:`, msg)
-      }
-    }
-
     if (user.whatsapp_phone) {
       attempted++
       try {
-        await getWhatsAppProvider({workerAlert:isWorkerAlert(opts.event)}).send(user.whatsapp_phone, formatStaffNotification(opts.event, opts.whatsappText))
-        logEntry({ channel: 'whatsapp', event: opts.event, recipient: user.whatsapp_phone, subject: null, body: opts.whatsappText, status: 'sent', userId: user.id, userEmail: user.email })
+        const receipt=await getWhatsAppProvider({workerAlert:isWorkerAlert(opts.event),serviceNotice:true}).send(user.whatsapp_phone, formatStaffNotification(opts.event, opts.whatsappText))
+        logEntry({ channel: 'whatsapp', event: opts.event, recipient: user.whatsapp_phone, subject: null, body: opts.whatsappText, receipt, status: 'sent', userId: user.id, userEmail: user.email })
         succeeded++
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        logEntry({ channel: 'whatsapp', event: opts.event, recipient: user.whatsapp_phone, subject: null, body: opts.whatsappText, status: 'failed', error: msg, userId: user.id, userEmail: user.email })
+        logEntry({ channel: 'whatsapp', event: opts.event, recipient: user.whatsapp_phone, subject: null, body: opts.whatsappText, receipt:err, status: 'failed', error: msg, userId: user.id, userEmail: user.email })
         console.error(`[notify:whatsapp] ${opts.event} → ${user.whatsapp_phone}:`, msg)
       }
     }

@@ -51,6 +51,21 @@ describe('izvoz spletne vsebine', () => {
     expect(result.locales).toEqual(['en', 'sl', 'de', 'hr', 'sr'])
   })
 
+  it('izvozi zadnje Instagram objave do nastavljene omejitve brez podatkov o povezavi', () => {
+    const post = { id: '123', permalink: 'https://www.instagram.com/p/ABC/', caption: 'Bled', timestamp: testNow, imageUrl: '/api/uploads/instagram/photo.jpg' }
+    const addSetting = db.prepare('INSERT INTO app_settings VALUES (?,?,?)')
+    addSetting.run('instagram_snapshot', JSON.stringify({ posts: [post, { ...post, id: '122' }], syncedAt: testNow }), testNow)
+    addSetting.run('instagram_website_limit', '1', testNow)
+    addSetting.run('instagram_access_token', 'private-fixture-token', testNow)
+    const result = buildWebsiteExport('2026-08-01')
+    expect(result.instagramPosts).toEqual([{ ...post, imageUrl: 'https://portal.test/api/uploads/instagram/photo.jpg' }])
+    expect(JSON.stringify(result)).not.toContain('private-fixture-token')
+    db.prepare("UPDATE app_settings SET value='0' WHERE key='instagram_website_limit'").run()
+    const hidden = buildWebsiteExport('2026-08-01')
+    expect(hidden.instagramPosts).toBeUndefined()
+    expect(hidden.contentHash).not.toBe(result.contentHash)
+  })
+
   it('sproži Cloudflare hook in zabeleži stanje', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }))
     await expect(triggerWebsitePublish('admin@test.si')).resolves.toMatchObject({ success: true })

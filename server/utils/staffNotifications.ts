@@ -1,3 +1,4 @@
+import { linkDelivery } from './whatsappDelivery'
 import { formatStaffNotification } from './notificationTemplates'
 import { randomBytes, createHash } from 'node:crypto'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -165,14 +166,14 @@ export async function processStaffNotifications(reference = new Date()) {
       if (!db.prepare("UPDATE staff_notifications SET status='sending' WHERE id=? AND status='pending'").run(row.id).changes) continue
       try {
         const prefix = process.env.PORTAL_ENVIRONMENT === 'test' || String(useRuntimeConfig().public.baseUrl).includes('guesttest.') ? '[TEST] ' : ''
-        await getWhatsAppProvider().send(row.recipient,prefix+row.body)
+        const receipt=await getWhatsAppProvider().send(row.recipient,prefix+row.body)
         db.prepare("UPDATE staff_notifications SET status='sent',sent_at=?,attempts=attempts+1 WHERE id=?").run(now(),row.id)
-        logStaffDelivery(row,'sent')
+        logStaffDelivery(row,'sent',undefined,receipt)
       } catch (error) {
         // Delivery can be uncertain after a network failure; require review rather than send twice.
         const message = error instanceof Error ? error.message : String(error)
         db.prepare("UPDATE staff_notifications SET status='failed',attempts=attempts+1,last_error=? WHERE id=?").run(message,row.id)
-        logStaffDelivery(row,'failed',message)
+        logStaffDelivery(row,'failed',message,error)
         const {notifyAdmins} = await import('./notify')
         await notifyAdmins({event:'pin_send_failed',subject:`Napaka WhatsApp obvestila ${row.id}`,emailHtml:'<p>Obvestilo osebju potrebuje pregled.</p>',whatsappText:`WhatsApp obvestilo osebju (${row.event}) ni uspelo. Preverite dnevnik obvestil v portalu.`}).catch(() => {})
       }
@@ -180,7 +181,8 @@ export async function processStaffNotifications(reference = new Date()) {
   } finally { delivering = false }
 }
 
-function logStaffDelivery(row: {event:string;recipient:string;body:string;reservation_id:number},status:string,error?:string) {
-  getDb().prepare(`INSERT INTO notification_log(channel,event_type,recipient,subject,body,status,error,reference_id,created_at)
+function logStaffDelivery(row: {event:string;recipient:string;body:string;reservation_id:number},status:string,error?:string,receipt?:unknown) {
+  const result=getDb().prepare(`INSERT INTO notification_log(channel,event_type,recipient,subject,body,status,error,reference_id,created_at)
     VALUES('whatsapp',?,?,NULL,?,?,?,?,?)`).run(row.event,row.recipient,row.body,status,error ?? null,row.reservation_id,now())
+  linkDelivery(result.lastInsertRowid,receipt)
 }

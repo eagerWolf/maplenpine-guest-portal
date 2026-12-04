@@ -1,7 +1,7 @@
 import { createReadStream, existsSync } from 'node:fs'
 import { join, basename, extname } from 'node:path'
 
-const ALLOWED_TYPES = ['restaurants', 'suggestions', 'howto']
+const ALLOWED_TYPES = ['restaurants', 'suggestions', 'howto', 'instagram']
 
 const MIME_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   const type = getRouterParam(event, 'type') ?? ''
   const file = basename(getRouterParam(event, 'file') ?? '')
 
-  if (!ALLOWED_TYPES.includes(type) || !file) {
+  if (!ALLOWED_TYPES.includes(type) || !file || (type === 'instagram' && !/^[a-f0-9]{64}\.(jpg|png|webp)$/.test(file))) {
     throw createError({ statusCode: 404, statusMessage: 'Slika ni najdena' })
   }
 

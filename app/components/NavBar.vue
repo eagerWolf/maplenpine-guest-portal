@@ -10,7 +10,7 @@ async function logout() {
 }
 
 const isAdmin = computed(() => user.value?.role === 'admin')
-const overviewActive = computed(() => ['/admin/logs', '/admin/notifications', '/admin/sales'].includes(route.path))
+const overviewActive = computed(() => route.path.startsWith('/admin/logs') || ['/admin/notifications', '/admin/portal-visits', '/admin/sales'].includes(route.path))
 const contentActive = computed(() => route.path.startsWith('/admin/content') || route.path === '/admin/news')
 const settingsActive = computed(() => route.path.startsWith('/admin/settings') || ['/admin/staff', '/admin/orchestrator'].includes(route.path))
 const mobileOpen = ref(false)

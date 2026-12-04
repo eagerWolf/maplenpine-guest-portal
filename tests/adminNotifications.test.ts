@@ -4,7 +4,6 @@ let db: Database.Database
 const send=vi.hoisted(()=>vi.fn().mockResolvedValue(undefined))
 vi.mock('../server/db/index',()=>({getDb:()=>db,now:()=>new Date().toISOString()}))
 vi.mock('../server/utils/whatsapp',()=>({getWhatsAppProvider:()=>({send})}))
-vi.mock('../server/utils/email',()=>({getEmailConfig:()=>({configured:false}),sendEmail:vi.fn()}))
 const {notifyAdmins,resolveNotification}=await import('../server/utils/notify')
 beforeEach(()=>{
   vi.stubEnv('PORTAL_WHATSAPP_ENABLED','true');send.mockReset().mockResolvedValue(undefined)

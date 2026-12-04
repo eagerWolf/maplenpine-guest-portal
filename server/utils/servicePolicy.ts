@@ -1,7 +1,13 @@
+import { sendingFlag } from './sendingSettings'
 // The current portal offers external recommendations, not order fulfilment.
-// WhatsApp is retained for staff/admins; guest SendGrid delivery is off.
+// WhatsApp is retained for staff/admins; guest delivery uses Bentral.
+export function testIsolationEnabled(): boolean {
+  return process.env.PORTAL_TEST_ISOLATION === 'true'
+}
+
 export function messagingEnabled(): boolean {
-  return process.env.PORTAL_WHATSAPP_ENABLED !== 'false'
+  if (testIsolationEnabled()) return false
+  return sendingFlag('notify_whatsapp_enabled')
 }
 
 export function legacyServicePath(path: string, method: string): boolean {
@@ -9,19 +15,16 @@ export function legacyServicePath(path: string, method: string): boolean {
     || (method !== 'GET' && /^\/api\/(partner\/(breakfast|ebike)|admin\/(breakfast|ebike))(\/|$)/.test(path))
 }
 
-// SendGrid is optional and disabled for the current recommendation-only portal.
-export function emailEnabled(): boolean {
-  return process.env.PORTAL_EMAIL_ENABLED === 'true'
-}
-
 // Bentral support supplied the message API contract by email (18 March 2026).
 export function bentralGuestMessagesEnabled(): boolean {
-  return process.env.BENTRAL_GUEST_MESSAGES_ENABLED !== 'false'
+  if (testIsolationEnabled()) return false
+  return sendingFlag('notify_bentral_messages_enabled')
 }
 
 // Separate opt-in for infrastructure alerts; staff/guest sending stays unchanged.
 export function workerAlertsEnabled(): boolean {
-  return process.env.PORTAL_WORKER_ALERTS_ENABLED === 'true'
+  if (testIsolationEnabled()) return false
+  return sendingFlag('notify_worker_alerts_enabled')
 }
 export function isWorkerAlert(event: string): boolean {
   return ['orchestrator_offline','orchestrator_recovered','orchestrator_reboot','orchestrator_recovery_failed'].includes(event)

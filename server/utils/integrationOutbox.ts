@@ -1,4 +1,4 @@
-import { messagingEnabled, bentralGuestMessagesEnabled, workerAlertsEnabled, isWorkerAlert } from './servicePolicy'
+import { testIsolationEnabled, messagingEnabled, bentralGuestMessagesEnabled, workerAlertsEnabled, isWorkerAlert } from './servicePolicy'
 import { getDb, now } from '../db/index'
 import type { Reservation } from '../db/index'
 import { guestAccessMessage } from './guestAccessMessage'
@@ -20,7 +20,8 @@ interface AdminNotificationPayload {
 type OutboxPayload = GuestPinPayload | BentralPayload | AdminNotificationPayload
 
 export function enqueueIntegration(uniqueKey: string, type: OutboxType, payload: OutboxPayload): boolean {
-  if (type === 'guest_pin_email') return false // SendGrid guest delivery is retired.
+  if (testIsolationEnabled()) return false
+  if (type === 'guest_pin_email') return false // Historical email jobs must never be dispatched.
   if (type === 'admin_notification' && !messagingEnabled() && !(workerAlertsEnabled() && isWorkerAlert((payload as AdminNotificationPayload).event))) return false
   const ts = now()
   const result = getDb().prepare(`
@@ -84,7 +85,7 @@ async function execute(type: OutboxType, payload: OutboxPayload): Promise<void> 
   // Recheck at delivery time: a reservation can be cancelled while a retry waits.
   if (reservation.status !== 'active') return
   if (type === 'bentral_ekey') return patchBentral(reservation, integrationPayload.pin)
-  if (type === 'guest_pin_email') throw new Error('Legacy SendGrid guest delivery is disabled')
+  if (type === 'guest_pin_email') throw new Error('Historical email delivery is disabled')
   const messagePayload = integrationPayload as GuestPinPayload
   if (!/^\d{4}$/.test(reservation.pin || '') || reservation.pin !== messagePayload.pin) {
     throw new Error('Queued PIN no longer matches the current reservation')
@@ -108,6 +109,7 @@ async function execute(type: OutboxType, payload: OutboxPayload): Promise<void> 
 interface OutboxRow { id: number; unique_key: string; type: OutboxType; payload: string; attempt_count: number }
 
 export async function processIntegrationOutbox(referenceTime = now(), limit = 20): Promise<{ completed: number; retried: number; failed: number }> {
+  if (testIsolationEnabled()) return {completed:0,retried:0,failed:0}
   const db = getDb()
   const abandonedBefore = new Date(new Date(referenceTime).getTime() - 15 * 60_000).toISOString()
   // If the process crashed during a message POST, do not send again blindly.

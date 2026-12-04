@@ -1,10 +1,11 @@
+vi.mock('../server/utils/whatsapp',()=>({getTwilioConfig:()=>({})}))
 import Database from 'better-sqlite3'
 import bcrypt from 'bcryptjs'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 let db:Database.Database
 const sendEmail = vi.hoisted(()=>vi.fn())
 vi.mock('../server/db/index',()=>({getDb:()=>db,now:()=>new Date().toISOString()}))
-vi.mock('../server/utils/email',()=>({getEmailConfig:()=>({configured:true,apiKey:'secret',from:'portal@example.com'}),sendEmail}))
+vi.mock('../server/utils/authEmail',async()=>{const actual=await vi.importActual<typeof import('../server/utils/authEmail')>('../server/utils/authEmail');return {...actual,getAuthEmailConfig:()=>({configured:true}),sendAuthEmail:sendEmail}})
 vi.mock('../server/utils/rateLimit',()=>({enforceRateLimit:vi.fn()}))
 const {createPasswordReset,resetTokenHash} = await import('../server/utils/passwordReset')
 const reset = (await import('../server/api/auth/reset-password.post')).default
@@ -72,4 +73,12 @@ it('removes unusable tokens after email delivery fails without exposing provider
  vi.stubGlobal('readBody',async()=>({email:'admin@example.com'}))
  expect(await forgot({} as any)).toMatchObject({success:true})
  expect(db.prepare('SELECT * FROM password_reset_tokens').all()).toEqual([])
+})
+
+it('keeps the normal expiring one-time link when the email may already have been accepted',async()=>{
+ sendEmail.mockRejectedValue(Object.assign(new Error('Uncertain transport outcome'),{deliveryUnknown:true}))
+ vi.stubGlobal('readBody',async()=>({email:'admin@example.com'}))
+ expect(await forgot({} as any)).toMatchObject({success:true})
+ expect(db.prepare('SELECT COUNT(*) AS n FROM password_reset_tokens').get()).toEqual({n:1})
+ expect(db.prepare('SELECT password_hash FROM users').get()).toEqual({password_hash:'old-hash'})
 })

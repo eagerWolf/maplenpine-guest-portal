@@ -53,7 +53,7 @@ Poznejši dry-run zahteva ločen testni portal, token in ločeno mapo vseh job/r
 - Testna rezervacija in gostova povezava: pravi apartma, jezik, mobilni prikaz, vsebine/slike/vreme.
 - Izvoz brez tokena zavrnjen, s staging tokenom uspešen; testni Pages build uporabi slike in vsebine.
 - Ponovni zagon ohrani podatke; backup in obnova preverjena na kopiji testne baze.
-- Po potrebi testni SendGrid/Bentral/SumUp račun: brez pravih obvestil, plačil ali rezervacij. Za background integracijski preizkus šele nato nastavi `PORTAL_DISABLE_BACKGROUND_TASKS=false` in ponovno zaženi proces.
+- Po potrebi testni Bentral/SumUp račun: brez pravih obvestil, plačil ali rezervacij. Za background integracijski preizkus šele nato nastavi `PORTAL_DISABLE_BACKGROUND_TASKS=false` in ponovno zaženi proces.
 - eKey/Windows fizični preizkus ostaja odprt; rezultatov simulacije ne označi kot fizično preverjenih.
 
 ## 5. Prenos že zgrajenega portala (neobvezno)

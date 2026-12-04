@@ -48,7 +48,7 @@ try {
   }
  } finally {db.close()}
  // Every external scheduler and delivery path is disabled, including the new watchdog.
- const safe={NODE_ENV:'production',PORT:String(port),NITRO_PORT:String(port),NITRO_HOST:'127.0.0.1',HOST:'127.0.0.1',NUXT_PUBLIC_BASE_URL:`http://127.0.0.1:${port}`,PORTAL_DISABLE_BACKGROUND_TASKS:'true',PORTAL_BENTRAL_SYNC_ENABLED:'false',PORTAL_INTEGRATION_OUTBOX_ENABLED:'false',BENTRAL_GUEST_MESSAGES_ENABLED:'false',PORTAL_WHATSAPP_ENABLED:'false',PORTAL_EMAIL_ENABLED:'false',PORTAL_WORKER_WATCHDOG_ENABLED:'false',PORTAL_WORKER_ALERTS_ENABLED:'false'}
+ const safe={NODE_ENV:'production',PORT:String(port),NITRO_PORT:String(port),NITRO_HOST:'127.0.0.1',HOST:'127.0.0.1',NUXT_PUBLIC_BASE_URL:`http://127.0.0.1:${port}`,PORTAL_DISABLE_BACKGROUND_TASKS:'true',PORTAL_BENTRAL_SYNC_ENABLED:'false',PORTAL_INTEGRATION_OUTBOX_ENABLED:'false',BENTRAL_GUEST_MESSAGES_ENABLED:'false',PORTAL_WHATSAPP_ENABLED:'false',PORTAL_TEST_ISOLATION:'true',PORTAL_WORKER_WATCHDOG_ENABLED:'false',PORTAL_WORKER_ALERTS_ENABLED:'false'}
  child=spawn(process.execPath,[join(release,'server/index.mjs')],{cwd:root,env:{...process.env,...env,...safe},stdio:['ignore','pipe','pipe']})
  child.stdout.on('data',b=>{logs=(logs+b).slice(-10000)})
  child.stderr.on('data',b=>{logs=(logs+b).slice(-10000)})

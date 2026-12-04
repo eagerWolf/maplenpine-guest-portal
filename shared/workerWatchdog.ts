@@ -5,7 +5,7 @@ export const STALLED_JOB_MS = 12 * 60_000
 export const workerReasons = ['ready','dry_run','session_unavailable','session_disconnected','desktop_unavailable','probe_failed'] as const
 export type WorkerReason = typeof workerReasons[number]
 export interface WorkerHealth { ready: boolean; reason: WorkerReason; receivedAt: string; unavailableSince?: string }
-export interface WatchdogIncident { id: string; startedAt: string; reason: string; rebootAt?: string; bootBefore?: string; failedAt?: string; resolvedAt?: string; deferred?: boolean }
+export interface WatchdogIncident { id: string; startedAt: string; reason: string; rebootAt?: string; bootBefore?: string; failedAt?: string; resolvedAt?: string; deferred?: boolean; alertedAt?: string }
 export interface WatchdogInput { lastSeen?: string; health?: WorkerHealth; oldestJobAt?: string; bootId?: string; systemSeen?: string }
 export function workerProblem(input: WatchdogInput, time: number): string | null {
   const health = input.health
@@ -37,4 +37,12 @@ export const workerProblemLabels: Record<string,string> = {
   session_disconnected:'Windows seja je odklopljena.', desktop_unavailable:'Windows namizje je zaklenjeno ali nedostopno.',
   probe_failed:'Pripravljenosti Windows namizja ni mogoče preveriti.', dry_run:'Worker je v simulacijskem načinu.',
   job_stalled:'eKey opravilo traja več kot 12 minut; potreben je pregled.',
+}
+
+export const DEFAULT_WORKER_ALERT_DELAY_MINUTES = 10
+export function validWorkerAlertDelay(value: unknown): boolean {
+  return typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value) && Number(value) <= 60
+}
+export function workerAlertDelayMinutes(value: unknown): number {
+  return validWorkerAlertDelay(value) ? Number(value) : DEFAULT_WORKER_ALERT_DELAY_MINUTES
 }

@@ -1,3 +1,4 @@
+vi.mock('../server/utils/whatsappDelivery',()=>({createDelivery:()=> '12345678-1234-4123-8123-123456789abc',updateDelivery:()=>true}))
 import { afterEach, expect, it, vi } from 'vitest'
 const sid='HX'+'a'.repeat(32)
 const values=vi.hoisted(()=>new Map<string,string>())
@@ -9,7 +10,7 @@ afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();values.clear()})
 it('uses approved template fields instead of free-form Body and retains the cleaner link',async()=>{
   vi.stubEnv('PORTAL_WHATSAPP_ENABLED','true')
   values.set('twilio_account_sid','ACtest');values.set('twilio_auth_token','secret');values.set('twilio_whatsapp_from','+10000000000');values.set('twilio_staff_content_sid',sid)
-  const fetch=vi.fn().mockResolvedValue({ok:true});vi.stubGlobal('fetch',fetch)
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({sid:'SM'+'a'.repeat(32),status:'queued'})});vi.stubGlobal('fetch',fetch)
   await getWhatsAppProvider().send('+38640111111','Čiščenje\nJutri Pine\nhttps://portal.test/cleaning/test-link')
   const params=fetch.mock.calls[0]?.[1].body as URLSearchParams
   expect(params.get('ContentSid')).toBe(sid)
@@ -27,7 +28,7 @@ it('does not attempt a send without an approved template',async()=>{
 it('allows an explicit manual test while automatic delivery remains disabled',async()=>{
   vi.stubEnv('PORTAL_WHATSAPP_ENABLED','false')
   values.set('twilio_account_sid','ACtest');values.set('twilio_auth_token','secret');values.set('twilio_whatsapp_from','+10000000000');values.set('twilio_staff_content_sid',sid)
-  const fetch=vi.fn().mockResolvedValue({ok:true});vi.stubGlobal('fetch',fetch)
+  const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({sid:'SM'+'a'.repeat(32),status:'queued'})});vi.stubGlobal('fetch',fetch)
   await expect(getWhatsAppProvider().send('+38640111111','Obvestilo')).rejects.toThrow('disabled')
   expect(fetch).not.toHaveBeenCalled()
   await getWhatsAppProvider({manualTest:true}).send('+38640111111','[TEST] Obvestilo')

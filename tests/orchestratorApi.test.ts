@@ -10,7 +10,6 @@ vi.mock('../server/db/index', () => ({
   guestTokenExpiry: () => '2026-08-10T00:00:00.000Z',
 }))
 vi.mock('#imports', () => ({ useRuntimeConfig: () => ({ bentralUnitIdMaple: 'maple', bentralUnitIdPine: 'pine' }) }))
-vi.mock('../server/utils/email', () => ({ getEmailConfig: vi.fn(() => ({ configured: false })), sendGuestPin: vi.fn() }))
 vi.mock('../server/utils/bentral', async importOriginal => ({ ...await importOriginal<typeof import('../server/utils/bentral')>(), patchBentralEntranceCode: vi.fn(), sendBentralGuestMessage: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../server/utils/staffNotifications', () => ({ queueReceptionChange: vi.fn() }))
 vi.mock('../server/utils/notify', () => ({ notifyAdmins: vi.fn().mockResolvedValue(undefined), resolveNotification: vi.fn().mockResolvedValue(undefined) }))
@@ -31,7 +30,6 @@ const retryOutboxHandler = (await import('../server/api/admin/orchestrator/outbo
 const { processBentralWebhookReservation } = await import('../server/utils/sync')
 const { sendBentralGuestMessage, patchBentralEntranceCode } = await import('../server/utils/bentral')
 const sendPinHandler = (await import('../server/api/staff/guests/[id]/send-pin.post')).default as (event: { id: string }) => Promise<{ queued: boolean }>
-const { getEmailConfig, sendGuestPin } = await import('../server/utils/email')
 
 function seedDb() {
   db = new Database(':memory:')
@@ -75,7 +73,7 @@ function seedDb() {
 
 describe('Orchestrator HTTP endpointa', () => {
   afterEach(() => vi.unstubAllEnvs())
-  beforeEach(() => { vi.stubEnv('BENTRAL_GUEST_MESSAGES_ENABLED', 'true'); vi.stubEnv('PORTAL_WHATSAPP_ENABLED', 'true'); db?.close(); seedDb(); vi.mocked(getEmailConfig).mockReturnValue({ configured: false } as any) })
+  beforeEach(() => { vi.stubEnv('BENTRAL_GUEST_MESSAGES_ENABLED', 'true'); vi.stubEnv('PORTAL_WHATSAPP_ENABLED', 'true'); db?.close(); seedDb() })
 
   const auth = { authorization: 'Bearer secret' }
   const reservation = { id: 'R-new', arrival: '2026-08-02', departure: '2026-08-05', status: 'confirmed', updated: '2026-08-01 10:00:00', units: [{ id: 'maple', name: 'Maple' }], guest: { name: 'Test Guest', email: 'guest@example.test' } }
@@ -145,9 +143,7 @@ describe('Orchestrator HTTP endpointa', () => {
     body = { results: [{ ...job, status: 'success', pin: '1234' }] }
     await resultsHandler(auth)
     await resultsHandler(auth)
-    vi.mocked(getEmailConfig).mockReturnValue({ configured: true, apiKey: 'test', from: 'test@example.test' } as any)
     await processIntegrationOutbox('2026-08-01T12:00:00.000Z')
-    expect(sendGuestPin).not.toHaveBeenCalled()
     expect(sendBentralGuestMessage).toHaveBeenCalledTimes(1)
     expect(sendBentralGuestMessage).toHaveBeenCalledWith('test-bentral-key', 'R-new', expect.stringContaining('1234'))
     expect(sendBentralGuestMessage).toHaveBeenCalledWith('test-bentral-key', 'R-new', expect.stringContaining('https://portal.test/guest/'))
@@ -246,9 +242,7 @@ describe('Orchestrator HTTP endpointa', () => {
     await jobsHandler(auth)
     body = { results: [{ _internalJobId: 1, status: 'success', pin: '1234' }] }; await resultsHandler(auth)
     db.exec("UPDATE reservations SET status = 'cancelled', guest_email = 'guest@example.test'")
-    vi.mocked(getEmailConfig).mockReturnValue({ configured: true } as any)
     await processIntegrationOutbox('2026-08-01T12:00:00.000Z')
-    expect(sendGuestPin).not.toHaveBeenCalled()
     expect(sendBentralGuestMessage).not.toHaveBeenCalled()
   })
 
@@ -263,7 +257,6 @@ describe('Orchestrator HTTP endpointa', () => {
     expect(db.prepare("SELECT status FROM integration_outbox WHERE type = 'bentral_ekey'").get()).toEqual({ status: 'completed' })
     expect(db.prepare("SELECT status, attempt_count FROM integration_outbox WHERE type = 'bentral_guest_message'").get()).toEqual({ status: 'pending', attempt_count: 0 })
     expect(sendBentralGuestMessage).not.toHaveBeenCalled()
-    expect(sendGuestPin).not.toHaveBeenCalled()
   })
 
   it('does not automatically resend a guest message after an ambiguous outcome', async () => {
@@ -393,7 +386,7 @@ describe('Orchestrator HTTP endpointa', () => {
     expect(sendBentralGuestMessage).toHaveBeenCalledTimes(1)
   })
 
-  it('outbox retries PIN publication without units and never sends legacy SendGrid jobs', async () => {
+  it('outbox retries PIN publication without units and never sends historical email jobs', async () => {
     db.prepare("UPDATE reservations SET guest_email = 'ana@example.com' WHERE id = 1").run()
     db.prepare(`INSERT INTO integration_outbox VALUES
       (1, 'email-1', 'guest_pin_email', '{"reservationId":1,"pin":"1234","portalLink":"https://portal.test/g"}', 'pending', 0, '2026-08-01T12:00:00.000Z', NULL, '2026-08-01', '2026-08-01', NULL),

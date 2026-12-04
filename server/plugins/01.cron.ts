@@ -1,5 +1,7 @@
+import { testIsolationEnabled } from '../utils/servicePolicy'
 import { evaluateWorkerWatchdog } from '../utils/workerWatchdog'
 import cron from 'node-cron'
+import { syncInstagram } from '../utils/instagram'
 import { syncBentral } from '../utils/sync'
 import { queueStaffReminders, processStaffNotifications } from '../utils/staffNotifications'
 import { getDb } from '../db/index'
@@ -21,9 +23,16 @@ async function runBackup() {
 }
 
 export default defineNitroPlugin(() => {
+  if (testIsolationEnabled()) {
+    console.log('[cron] Test isolation: all background integrations disabled')
+    return
+  }
   const backgroundDisabled = process.env.PORTAL_DISABLE_BACKGROUND_TASKS === 'true'
   // Website publication has its own opt-in; it never enables reservation or message tasks.
   if (!backgroundDisabled || process.env.PORTAL_WEBSITE_PUBLISH_ENABLED === 'true') {
+    cron.schedule('45 0 * * *', () => {
+      syncInstagram().catch(err => console.error('[cron:instagram]', err))
+    }, { timezone: 'Europe/Ljubljana' })
     cron.schedule('* * * * *', () => { checkWebsitePublication().catch(err => console.error('[cron:website]', err)) })
     cron.schedule('15 1 * * *', () => {
       const row = getDb().prepare("SELECT value FROM app_settings WHERE key='website_nightly_publish'").get() as {value:string}|undefined

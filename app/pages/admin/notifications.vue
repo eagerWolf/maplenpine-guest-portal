@@ -42,6 +42,8 @@ watch([filterEvent, filterChannel, filterStatus], () => { page.value = 0 })
 
 function eventLabel(e: string) {
   return ({
+    password_reset: 'Ponastavitev gesla',
+    test_password_reset: 'Preizkus pošte',
     arrival_today: 'Današnji prihod',
     reservation_changed: 'Sprememba rezervacije',
     reservation_cancelled: 'Odpoved rezervacije',
@@ -75,8 +77,10 @@ function channelIcon(ch: string) {
 }
 
 function statusClass(s: string) {
-  return s === 'sent' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+  return ['delivered','read'].includes(s)?'bg-green-100 text-green-700':['failed','undelivered'].includes(s)?'bg-red-100 text-red-700':'bg-amber-100 text-amber-800'
 }
+
+function statusLabel(s:string) { return ({accepted:'Sprejeto',queued:'V čakalni vrsti',sending:'Oddaja',sent:'Poslano ponudniku',delivered:'Dostavljeno',read:'Prebrano',failed:'Napaka',undelivered:'Nedostavljeno',unknown:'Izid ni znan',legacy_sent:'Brez potrditve dostave'} as Record<string,string>)[s] || s }
 
 function fmtDate(iso: string) {
   return iso.slice(0, 16).replace('T', ' ')
@@ -92,6 +96,7 @@ function fmtDate(iso: string) {
       </button>
     </div>
 
+    <p class="mb-4 text-sm text-stone-500">Sprejeto ali poslano ponudniku še ne pomeni dostave. Starejša WhatsApp sporočila brez dostavnih potrdil so označena posebej.</p>
     <!-- Filters -->
     <div class="flex flex-wrap gap-3 mb-4">
       <select
@@ -125,7 +130,7 @@ function fmtDate(iso: string) {
         class="px-3 py-1.5 border border-stone-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-pine-500"
       >
         <option value="">Vsi statusi</option>
-        <option value="sent">Poslano</option>
+        <option value="accepted">Sprejeto</option><option value="queued">V čakalni vrsti</option><option value="sending">Oddaja</option><option value="sent">Poslano ponudniku</option><option value="delivered">Dostavljeno</option><option value="read">Prebrano</option><option value="undelivered">Nedostavljeno</option><option value="unknown">Izid ni znan</option><option value="legacy_sent">Brez potrditve dostave</option>
         <option value="failed">Napaka</option>
       </select>
     </div>
@@ -161,7 +166,7 @@ function fmtDate(iso: string) {
               <td class="px-4 py-3 text-stone-700 text-xs font-mono">{{ row.recipient }}</td>
               <td class="px-4 py-3">
                 <span class="text-xs px-2 py-0.5 rounded-full font-medium" :class="statusClass(row.status)">
-                  {{ row.status === 'sent' ? 'Poslano' : 'Napaka' }}
+                  {{ statusLabel(row.status) }}
                 </span>
               </td>
               <td class="px-4 py-3 text-xs text-red-500 max-w-xs truncate" :title="row.error ?? ''">

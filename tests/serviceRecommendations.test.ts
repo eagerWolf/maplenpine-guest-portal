@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { recommendation, serviceLocales } from '../shared/serviceRecommendations'
-import { legacyServicePath, messagingEnabled, emailEnabled, bentralGuestMessagesEnabled } from '../server/utils/servicePolicy'
+import { legacyServicePath, messagingEnabled,  bentralGuestMessagesEnabled } from '../server/utils/servicePolicy'
 import { sendBentralGuestMessage } from '../server/utils/bentral'
 import { guestAccessMessage } from '../server/utils/guestAccessMessage'
 import type { Reservation } from '../server/db/index'
@@ -25,13 +25,12 @@ it('blocks retired order API writes and guest order reads while preserving histo
   expect(legacyServicePath('/api/admin/breakfast/orders', 'GET')).toBe(false)
   expect(legacyServicePath('/api/public/settings', 'GET')).toBe(false)
 })
-it('keeps WhatsApp separate from opt-in SendGrid and independently paused Bentral guest sends', () => {
+it('keeps WhatsApp and Bentral guest sends independently controlled', () => {
   vi.stubEnv('PORTAL_WHATSAPP_ENABLED', '')
-  vi.stubEnv('PORTAL_EMAIL_ENABLED', '')
+  vi.stubEnv( '')
   vi.stubEnv('BENTRAL_GUEST_MESSAGES_ENABLED', 'false')
   expect(messagingEnabled()).toBe(true)
-  expect(emailEnabled()).toBe(false)
-  expect(bentralGuestMessagesEnabled()).toBe(false)
+   expect(bentralGuestMessagesEnabled()).toBe(false)
   vi.stubEnv('PORTAL_WHATSAPP_ENABLED', 'false')
   expect(messagingEnabled()).toBe(false)
 })

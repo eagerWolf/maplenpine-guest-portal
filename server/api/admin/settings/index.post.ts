@@ -1,3 +1,5 @@
+import { validWorkerAlertDelay } from '../../../../shared/workerWatchdog'
+import { sendingFlagKeys } from '../../../utils/sendingSettings'
 import { validBentralSyncMinutes } from '../../../../shared/bentralSyncInterval'
 import { notificationEvents, validateNotificationTemplate } from '../../../../shared/notificationTemplates'
 import { validateBentralUnitIds } from '../../../utils/bentralUnits'
@@ -6,6 +8,8 @@ import { getDb, now } from '../../../db/index'
 import { decodeSetting, encodeSetting } from '../../../utils/secretSettings'
 
 const ALLOWED_KEYS = [
+  ...sendingFlagKeys,
+  'notify_test_email_to',
   ...recommendationKeys,
   ...Object.keys(notificationEvents).map(key => `notification_template_${key}`),
   'tv_maple_token', 'tv_pine_token',
@@ -24,6 +28,7 @@ const ALLOWED_KEYS = [
   'orchestrator_api_key',
   'orchestrator_lease_minutes',
   'orchestrator_max_attempts',
+  'orchestrator_alert_delay_minutes',
   'bentral_api_key',
   'bentral_unit_id_maple',
   'bentral_unit_id_pine',
@@ -44,8 +49,8 @@ const ALLOWED_KEYS = [
   'twilio_auth_token',
   'twilio_whatsapp_from',
   'twilio_staff_content_sid',
-  'sendgrid_api_key',
-  'email_from',
+  'twilio_worker_content_sid',
+  'auth_email_from',
   'ebike_enabled',
   'website_export_token',
   'website_public_url',
@@ -62,6 +67,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody<Record<string, string>>(event)
+  for(const key of sendingFlagKeys) {
+    if(body[key]!==undefined && body[key]!=='0' && body[key]!=='1') throw createError({statusCode:400,statusMessage:'Stikalo za pošiljanje mora biti 0 ali 1.'})
+  }
+  for(const key of ['notify_test_email_to','auth_email_from']) if(body[key]!==undefined && body[key]!=='' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body[key])) throw createError({statusCode:400,statusMessage:'Vnesite veljaven e-poštni naslov.'})
   if (body.bentral_sync_interval_minutes !== undefined && !validBentralSyncMinutes(body.bentral_sync_interval_minutes)) {
     throw createError({statusCode:400,statusMessage:'Interval sinhronizacije mora biti celo število od 1 do 1440 minut.'})
   }
@@ -69,6 +78,7 @@ export default defineEventHandler(async (event) => {
     const value = body[`notification_template_${name}`]
     if (value !== undefined && !validateNotificationTemplate(value)) throw createError({statusCode:400,statusMessage:'Predloga mora vsebovati {title}, {details} in {link}, največ 1500 znakov.'})
   }
+  if (body.orchestrator_alert_delay_minutes !== undefined && !validWorkerAlertDelay(body.orchestrator_alert_delay_minutes)) throw createError({statusCode:400,statusMessage:'Zamik opozorila mora biti celo število od 0 do 60 minut.'})
   const db = getDb()
   const ts = now()
 
@@ -78,6 +88,7 @@ export default defineEventHandler(async (event) => {
     try { validateBentralUnitIds(effective.bentral_unit_id_maple || '', effective.bentral_unit_id_pine || '') }
     catch { throw createError({ statusCode: 400, statusMessage: 'Vnesi različna Bentral ID-ja enot za Maple in Pine.' }) }
   }
+  if (body.twilio_worker_content_sid && !/^HX[a-fA-F0-9]{32}$/.test(body.twilio_worker_content_sid)) throw createError({statusCode:400,statusMessage:'Neveljaven Content SID za sistemska obvestila.'})
   if (body.twilio_staff_content_sid && !/^HX[a-fA-F0-9]{32}$/.test(body.twilio_staff_content_sid)) throw createError({statusCode:400,statusMessage:'Twilio Content SID mora imeti obliko HX in 32 šestnajstiških znakov.'})
   for (const apartment of ['maple', 'pine']) {
     const token = effective[`tv_${apartment}_token`] || ''

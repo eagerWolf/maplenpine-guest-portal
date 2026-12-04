@@ -1,3 +1,4 @@
+import { logPagination } from '../../utils/adminLog'
 import { getDb } from '../../db/index'
 
 export default defineEventHandler(async (event) => {
@@ -6,7 +7,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Ni dovoljenja' })
   }
 
-  const { limit = '100', offset = '0' } = getQuery(event) as { limit?: string; offset?: string }
+  const { limit, offset } = logPagination(getQuery(event))
 
   const db = getDb()
 

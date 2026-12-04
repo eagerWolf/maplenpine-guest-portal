@@ -20,7 +20,7 @@ Pripravi:
 - Cloudflare Pages projekt za `maplenpine.com`;
 - Windows VM na QNAP-u z ekey net admin, AutoHotkey v2 in Node.js;
 - Bentral API ključ ter ID-je objekta in enot Maple/Pine;
-- Twilio WhatsApp podatke za obvestila osebju; SendGrid in SumUp za trenutno obliko portala nista potrebna.
+- Twilio WhatsApp podatke za obvestila osebju; SumUp za trenutno obliko portala nista potrebna.
 
 Za skrivnosti lahko na Linuxu ustvariš naključne vrednosti:
 
@@ -117,7 +117,7 @@ Po prijavi nastavi v tem vrstnem redu:
 
 1. **Nastavitve → Splošno/Bentral** – API ključ, objekt, enote in časi dostopa;
 2. ročno sproži sinhronizacijo in preveri rezervacije v koledarju;
-3. **Nastavitve → WhatsApp** – Twilio ter prejemniki obvestil za osebje/administratorje; SendGrid je izključen;
+3. **Nastavitve → Obveščanje** – Twilio ter prejemniki obvestil za osebje/administratorje;
 4. **Nastavitve → Zajtrk / Najem koles** – preveri zunanja priporočila, opise in povezave; naročanje in plačila ne potekajo v portalu;
 5. **Nastavitve → Platforma → Orchestrator** – generiraj oziroma vnesi Bearer token;
 6. **Nastavitve → Spletna stran maplenpine.com** – generiraj token izvoza;

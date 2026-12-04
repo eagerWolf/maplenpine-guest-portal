@@ -232,6 +232,7 @@ export function getSettings(): Record<string, string> {
   const rows = db.prepare('SELECT key, value FROM app_settings').all() as Array<{ key: string; value: string }>
   const defaults: Record<string, string> = {
     bentral_sync_interval_minutes: '10',
+    orchestrator_alert_delay_minutes: '10',
     bentral_checkin_time: '15:00',
     bentral_checkout_time: '11:00',
     checkin_offset_minutes: '-120',
@@ -240,6 +241,7 @@ export function getSettings(): Record<string, string> {
     property_nav_url: '',
   }
   for (const row of rows) {
+    if (row.key.startsWith('instagram_')) continue
     defaults[row.key] = decodeSetting(row.key, row.value)
   }
   return defaults

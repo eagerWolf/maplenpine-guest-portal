@@ -14,6 +14,7 @@ useHead(() => ({
 <template>
   <EnvironmentBanner />
   <GuestAnalytics />
+  <GuestPortalOpen />
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>

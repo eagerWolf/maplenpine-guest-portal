@@ -1,3 +1,4 @@
+import { linkDelivery } from '../../../utils/whatsappDelivery'
 import { getDb, now } from '../../../db/index'
 import { getWhatsAppProvider } from '../../../utils/whatsapp'
 import { enforceRateLimit } from '../../../utils/rateLimit'
@@ -19,9 +20,11 @@ export default defineEventHandler(async (event) => {
   const link = base + (type === 'cleaning_reminder' ? '/cleaning/test-preview' : '/admin')
   const body = '[TEST] ' + renderNotificationTemplate(value(`notification_template_${type}`) || defaultNotificationTemplate,notificationSamples[type as EditableNotificationEvent]+'\n'+link,base)
   let status = 'sent'
-  try { await getWhatsAppProvider({ manualTest: true }).send(recipient,body) }
-  catch { status = 'failed' }
-  db.prepare(`INSERT INTO notification_log(channel,event_type,recipient,body,status,created_at) VALUES('whatsapp',?,?,?,?,?)`).run(`test_${type}`,recipient,body,status,now())
+  let receipt:unknown
+  try { receipt=await getWhatsAppProvider({ manualTest: true }).send(recipient,body) }
+  catch(error) { receipt=error; status = 'failed' }
+  const result=db.prepare(`INSERT INTO notification_log(channel,event_type,recipient,body,status,created_at) VALUES('whatsapp',?,?,?,?,?)`).run(`test_${type}`,recipient,body,status,now())
+  linkDelivery(result.lastInsertRowid,receipt)
   if (status === 'failed') throw createError({statusCode:502,statusMessage:'Test ni uspel. Preverite omogočeno pošiljanje, Twilio pošiljatelja in odobreno predlogo.'})
   return {success:true,recipient}
 })

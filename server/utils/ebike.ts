@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { getDb, now } from '../db/index'
 import { getWhatsAppProvider } from './whatsapp'
-import { getEmailConfig, sendEmail } from './email'
 import { useRuntimeConfig } from '#imports'
 
 export function getEbikeProviders(activeOnly = true) {
@@ -17,8 +16,6 @@ export async function notifyEbikePartner(requestId: number) {
   const text = `🚲 Novo povpraševanje za e-kolesa\n\nGost: ${row.guest_name}\nObdobje: ${row.start_date}–${row.end_date}\nŠtevilo: ${row.bike_count}\nOpombe: ${row.guest_notes || '—'}\n\nPotrditev ali zavrnitev: ${url}`
   const tasks: Promise<unknown>[] = []
   if (row.whatsapp) tasks.push(getWhatsAppProvider().send(row.whatsapp, text))
-  const email = getEmailConfig()
-  if (row.contact_email && email.configured) tasks.push(sendEmail({ apiKey: email.apiKey, from: email.from, to: row.contact_email, subject: 'Novo povpraševanje za e-kolesa', html: text.replaceAll('\n','<br>') }))
   await Promise.allSettled(tasks)
 }
 

@@ -1,0 +1,6 @@
+<script setup lang="ts">
+import { formatLogTimestamp } from '#shared/logTimestamp'
+const page=ref(0),perPage=30
+const {data,pending,error,refresh}=await useFetch<{entries:Array<{id:number;event:string;reason:string;createdAt:string}>;total:number}>('/api/admin/worker-log',{query:computed(()=>({limit:perPage,offset:page.value*perPage}))})
+</script>
+<template><section class="space-y-3"><h2 class="font-semibold">Stanje workerja in watchdog</h2><p class="text-sm text-stone-500">Zabeleženi izpadi, opozorila, ponovni zagoni in obnove. Nova zgodovina se beleži od te posodobitve.</p><p v-if="error" role="alert" class="text-red-700">Dnevnika ni mogoče naložiti. <button @click="refresh()">Poskusi znova</button></p><div class="divide-y rounded-xl border bg-white"><div v-for="entry in data?.entries" :key="entry.id" class="p-4"><p class="text-sm font-medium">{{entry.event}}</p><p class="text-sm text-stone-600">{{entry.reason}}</p><time class="text-xs text-stone-500" :title="entry.createdAt">{{formatLogTimestamp(entry.createdAt)}}</time></div><p v-if="pending" class="p-4">Nalagam…</p><p v-else-if="!data?.entries.length" class="p-4 text-sm text-stone-500">Ni zabeleženih dogodkov.</p></div><AdminLogPagination v-model="page" :total="data?.total ?? 0" :per-page="perPage" /></section></template>

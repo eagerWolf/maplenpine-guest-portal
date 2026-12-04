@@ -1,3 +1,4 @@
+vi.mock('../server/utils/whatsappDelivery',()=>({createDelivery:()=> '12345678-1234-4123-8123-123456789abc',updateDelivery:()=>true}))
 import Database from 'better-sqlite3'
 import {beforeEach,afterEach,expect,it,vi} from 'vitest'
 let db:Database.Database
@@ -12,7 +13,7 @@ beforeEach(()=>{
  db.exec('CREATE TABLE app_settings(key TEXT PRIMARY KEY,value TEXT)')
  const insert=db.prepare('INSERT INTO app_settings VALUES(?,?)')
  for(const [key,value] of Object.entries({twilio_account_sid:'AC'+'1'.repeat(32),twilio_auth_token:'test-only-token',twilio_whatsapp_from:'+16620000000',twilio_staff_content_sid:'HX'+'2'.repeat(32),twilio_content_sid_cleaning_reminder:'HX'+'3'.repeat(32)}))insert.run(key,value)
- vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true}))
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({sid:'SM'+'a'.repeat(32),status:'queued'})}))
 })
 afterEach(()=>{db.close();vi.unstubAllEnvs();vi.unstubAllGlobals()})
 it.each(Object.keys(notificationEvents))('uses the shared template for %s despite legacy overrides',async(event)=>{

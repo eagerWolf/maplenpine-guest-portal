@@ -1,10 +1,11 @@
-import { messagingEnabled, workerAlertsEnabled } from './servicePolicy'
+import { createDelivery, updateDelivery } from './whatsappDelivery'
+import { testIsolationEnabled, messagingEnabled, workerAlertsEnabled } from './servicePolicy'
 import { useRuntimeConfig } from '#imports'
 import { getDb } from '../db/index'
 import { decodeSetting } from './secretSettings'
 
 interface WhatsAppProvider {
-  send(to: string, message: string): Promise<void>
+  send(to: string, message: string): Promise<{deliveryId:string}|void>
 }
 
 function normalizePhone(phone: string): string {
@@ -24,9 +25,10 @@ class TwilioProvider implements WhatsAppProvider {
     private authToken: string,
     private from: string,
     private contentSid: string,
+    private shortTemplate = false,
   ) {}
 
-  async send(to: string, message: string): Promise<void> {
+  async send(to: string, message: string): Promise<{deliveryId:string}> {
     const url = `https://api.twilio.com/2010-04-01/Accounts/${this.accountSid}/Messages.json`
     const body = new URLSearchParams({
       From: `whatsapp:${this.from}`,
@@ -41,10 +43,17 @@ class TwilioProvider implements WhatsAppProvider {
         '2':lines.slice(1).filter(line => line !== link).join(' · ') || 'Preverite portal za podrobnosti.',
         '3':link,
       }))
+      if(this.shortTemplate) body.set('ContentVariables',JSON.stringify({'1':lines[0] || 'sprememba stanja'}))
     } else {
       throw new Error('Za samodejna WhatsApp obvestila nastavite odobreni Twilio Content SID.')
     }
-    const res = await fetch(url, {
+    const deliveryId=createDelivery(this.accountSid)
+    const callback=new URL('/api/webhook/twilio-status',String(useRuntimeConfig().public.baseUrl))
+    if(callback.protocol!=='https:') throw new Error('Dostavna potrdila zahtevajo HTTPS naslov portala')
+    callback.searchParams.set('dispatch',deliveryId)
+    body.set('StatusCallback',callback.href)
+    let res:Response
+    try { res = await fetch(url, {
       method: 'POST',
       headers: {
         Authorization: 'Basic ' + Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64'),
@@ -53,10 +62,21 @@ class TwilioProvider implements WhatsAppProvider {
       body,
       signal: AbortSignal.timeout(30000),
     })
-    if (!res.ok) {
-      const text = await res.text()
-      throw new Error(`Twilio error ${res.status}: ${text}`)
+    } catch {
+      getDb().prepare("UPDATE whatsapp_deliveries SET status='unknown',updated_at=? WHERE id=? AND message_sid IS NULL").run(new Date().toISOString(),deliveryId)
+      throw Object.assign(new Error('Izid oddaje Twiliu ni znan; pred ponovitvijo preverite ponudnika.'),{deliveryId})
     }
+    if (!res.ok) {
+      getDb().prepare("UPDATE whatsapp_deliveries SET status='failed',updated_at=? WHERE id=?").run(new Date().toISOString(),deliveryId)
+      throw Object.assign(new Error(`Twilio je zavrnil zahtevo (HTTP ${res.status})`),{deliveryId})
+    }
+    try {
+      const result=await res.json() as {sid:string;status:string;error_code?:number}
+      if(!updateDelivery(getDb(),deliveryId,this.accountSid,result.sid,result.status || 'accepted',result.error_code?String(result.error_code):null)) throw new Error('Invalid Twilio receipt')
+    } catch {
+      throw Object.assign(new Error('Oddaja Twiliu je sprejeta, dostavno potrdilo še ni potrjeno. Ne pošiljajte ponovno.'),{deliveryId})
+    }
+    return {deliveryId}
   }
 }
 
@@ -76,12 +96,13 @@ class WebhookProvider implements WhatsAppProvider {
   }
 }
 
-export function getWhatsAppProvider(options: { manualTest?: boolean; workerAlert?: boolean } = {}): WhatsAppProvider {
+export function getWhatsAppProvider(options: { manualTest?: boolean; workerAlert?: boolean; serviceNotice?:boolean } = {}): WhatsAppProvider {
+  if (testIsolationEnabled()) return new StubProvider()
   if (!options.manualTest && !(options.workerAlert && workerAlertsEnabled()) && !messagingEnabled()) return new StubProvider()
   const twilio = getTwilioConfig(options)
 
   if (twilio.configured) {
-    return new TwilioProvider(twilio.accountSid, twilio.authToken, twilio.whatsappFrom, twilio.staffContentSid)
+    return new TwilioProvider(twilio.accountSid, twilio.authToken, twilio.whatsappFrom, twilio.staffContentSid, Boolean((options.workerAlert || options.serviceNotice) && twilio.workerContentSid))
   }
 
   const config = useRuntimeConfig()
@@ -93,19 +114,20 @@ export function getWhatsAppProvider(options: { manualTest?: boolean; workerAlert
   return new StubProvider()
 }
 
-export function getTwilioConfig(options: { manualTest?: boolean; workerAlert?: boolean } = {}): {
+export function getTwilioConfig(options: { manualTest?: boolean; workerAlert?: boolean; serviceNotice?:boolean } = {}): {
   accountSid: string
   authToken: string
   whatsappFrom: string
   configured: boolean
   staffContentSid: string
+  workerContentSid?:string
 } {
   if (!options.manualTest && !(options.workerAlert && workerAlertsEnabled()) && !messagingEnabled()) return { accountSid: '', authToken: '', whatsappFrom: '', configured: false, staffContentSid: '' }
   const config = useRuntimeConfig()
 
   const db = getDb()
   const rows = db.prepare(
-    `SELECT key, value FROM app_settings WHERE key IN ('twilio_account_sid', 'twilio_auth_token', 'twilio_whatsapp_from', 'twilio_staff_content_sid')`,
+    `SELECT key, value FROM app_settings WHERE key IN ('twilio_account_sid', 'twilio_auth_token', 'twilio_whatsapp_from', 'twilio_staff_content_sid', 'twilio_worker_content_sid')`,
   ).all() as Array<{ key: string; value: string }>
   const dbSettings = Object.fromEntries(rows.map(r => [r.key, decodeSetting(r.key, r.value)]))
 
@@ -117,7 +139,8 @@ export function getTwilioConfig(options: { manualTest?: boolean; workerAlert?: b
     accountSid,
     authToken,
     whatsappFrom,
-    staffContentSid: dbSettings.twilio_staff_content_sid || '',
+    staffContentSid: ((options.workerAlert || options.serviceNotice) && dbSettings.twilio_worker_content_sid) || dbSettings.twilio_staff_content_sid || '',
+    workerContentSid:dbSettings.twilio_worker_content_sid,
     configured: Boolean(accountSid && authToken && whatsappFrom),
   }
 }

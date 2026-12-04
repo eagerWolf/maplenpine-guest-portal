@@ -18,6 +18,14 @@ accessBlocked.value = !!error.value
 const isExpired = computed(() => (error.value as any)?.statusCode === 410)
 
 const { data: newsData } = await useFetch<GuestNewsItem[]>('/api/guest/news', { query: { token } })
+const { data: instagram } = await useFetch('/api/guest/instagram', { query: { token }, immediate: !error.value })
+const instagramCopy = {
+  en: { title: 'Latest on Instagram', post: 'Open post on Instagram' },
+  sl: { title: 'Zadnje objave na Instagramu', post: 'Odpri objavo na Instagramu' },
+  de: { title: 'Aktuelles auf Instagram', post: 'Beitrag auf Instagram öffnen' },
+  hr: { title: 'Najnovije objave na Instagramu', post: 'Otvori objavu na Instagramu' },
+  sr: { title: 'Najnovije objave na Instagramu', post: 'Otvori objavu na Instagramu' },
+}
 const news = computed(() => (newsData.value ?? []).slice(0, 5))
 const { data: houseRuleData } = await useFetch<any[]>('/api/guest/house-rules', { query: { token } })
 const houseRules = computed(() => (houseRuleData.value ?? []).map(r => r.text[locale.value] || r.text.en))
@@ -158,7 +166,7 @@ function formatDt(dt: string | null, opts?: { short?: boolean }) {
         <div v-if="propertyNavUrl || receptionPhone" class="guest-hero__actions">
           <a
             v-if="propertyNavUrl"
-            :href="propertyNavUrl"
+            :href="propertyNavUrl" data-portal-action="directions"
             target="_blank"
             rel="noopener noreferrer"
             class="guest-action-btn guest-action-btn--nav"
@@ -198,7 +206,7 @@ function formatDt(dt: string | null, opts?: { short?: boolean }) {
               {{ pinVisible ? (data as any).pin : '• • • •' }}
             </span>
           </div>
-          <button class="pin-reveal" @click="pinVisible = !pinVisible">
+          <button :data-portal-action="pinVisible ? undefined : 'show_pin'" class="pin-reveal" @click="pinVisible = !pinVisible">
             {{ pinVisible ? t.pin.hide : t.pin.reveal }}
           </button>
         </template>
@@ -221,6 +229,17 @@ function formatDt(dt: string | null, opts?: { short?: boolean }) {
         </div>
         <NuxtLink :to="`/guest/${token}/news`" class="news-more">{{ newsCopy[locale].more }} →</NuxtLink>
       </div>
+
+      <section v-if="instagram?.posts.length" class="news-panel">
+        <h2 class="guest-kicker">{{ instagramCopy[locale].title }}</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <a v-for="post in instagram.posts" :key="post.id" :href="post.permalink" target="_blank" rel="noopener noreferrer"
+            :aria-label="post.caption || instagramCopy[locale].post">
+            <img :src="post.imageUrl" alt="" class="aspect-square w-full rounded-lg object-cover" loading="lazy" decoding="async">
+          </a>
+        </div>
+        <a :href="instagram.profileUrl" target="_blank" rel="noopener noreferrer" class="news-more">@maple.and.pine.bled ↗</a>
+      </section>
 
       <!-- Weather -->
       <div class="weather-panel">

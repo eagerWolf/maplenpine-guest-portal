@@ -1,3 +1,6 @@
+import { initializeSendingSettings } from '../utils/sendingSettings'
+import { migrateWhatsAppDelivery } from '../utils/whatsappDelivery'
+import { migratePortalVisits } from '../utils/portalVisits'
 import { migrateStaffDirectory, migrateGuestContacts } from '../utils/staffDirectory'
 import { initialNewsTags } from '../../shared/news'
 import { migrateStaffNotifications } from '../utils/staffNotifications'
@@ -372,6 +375,7 @@ export default defineNitroPlugin(() => {
     ['orchestrator_api_key', ''],
     ['orchestrator_lease_minutes', '30'],
     ['orchestrator_max_attempts', '5'],
+    ['orchestrator_alert_delay_minutes', '10'],
     ['bentral_api_key', ''],
     ['breakfast_partner_id', ''],
     ['breakfast_enabled', '0'],
@@ -389,8 +393,6 @@ export default defineNitroPlugin(() => {
     ['twilio_account_sid', ''],
     ['twilio_auth_token', ''],
     ['twilio_whatsapp_from', ''],
-    ['sendgrid_api_key', ''],
-    ['email_from', ''],
     ['reception_whatsapp', ''],
     ['ebike_enabled', '0'],
     ['website_export_token', ''],
@@ -736,6 +738,12 @@ export default defineNitroPlugin(() => {
       insertRule.run(JSON.stringify(text), i, ts, ts)
     })
   }
+
+  // Remove retired provider preferences; historical delivery logs remain intact.
+  db.prepare("DELETE FROM app_settings WHERE key IN ('sendgrid_api_key','email_from','notify_email_enabled')").run()
+  initializeSendingSettings(db)
+  migrateWhatsAppDelivery(db)
+  migratePortalVisits(db)
 
   console.log('[db] Schema ready')
 })

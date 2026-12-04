@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { getDb, now } from '../db/index'
 
 const PREFIX = 'enc:v1:'
-const SECRET_KEYS = new Set(['bentral_api_key','orchestrator_api_key','sendgrid_api_key','twilio_auth_token','sumup_api_key','sumup_webhook_secret','website_export_token','cloudflare_deploy_hook'])
+const SECRET_KEYS = new Set(['instagram_access_token','instagram_app_secret','bentral_api_key','orchestrator_api_key','twilio_auth_token','sumup_api_key','sumup_webhook_secret','website_export_token','cloudflare_deploy_hook'])
 
 function encryptionKey(): Buffer | null {
   const secret = process.env.NUXT_SETTINGS_ENCRYPTION_KEY?.trim()

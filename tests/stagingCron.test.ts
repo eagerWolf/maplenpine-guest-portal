@@ -63,9 +63,21 @@ it('website opt-in schedules only public content tasks while reservation and mes
   const immediate=vi.spyOn(globalThis,'setImmediate')
   const plugin=(await import('../server/plugins/01.cron')).default as unknown as ()=>void
   plugin()
-  expect(calls.schedule).toHaveBeenCalledTimes(2)
+  expect(calls.schedule).toHaveBeenCalledTimes(3)
+  expect(calls.schedule).toHaveBeenCalledWith('45 0 * * *', expect.any(Function), { timezone: 'Europe/Ljubljana' })
   expect(calls.schedule).toHaveBeenCalledWith('15 1 * * *',expect.any(Function),{timezone:'Europe/Ljubljana'})
   expect(immediate).not.toHaveBeenCalled()
   expect(syncBentral).not.toHaveBeenCalled()
   expect(processIntegrationOutbox).not.toHaveBeenCalled()
+})
+
+it('strict test isolation overrides every integration opt-in without scheduling startup work', async () => {
+  vi.stubEnv('PORTAL_TEST_ISOLATION','true')
+  for (const key of ['PORTAL_WORKER_WATCHDOG_ENABLED','PORTAL_WEBSITE_PUBLISH_ENABLED','PORTAL_BENTRAL_SYNC_ENABLED','PORTAL_INTEGRATION_OUTBOX_ENABLED']) vi.stubEnv(key,'true')
+  vi.stubGlobal('defineNitroPlugin',(callback:() => void) => callback)
+  const immediate = vi.spyOn(globalThis,'setImmediate')
+  const plugin = (await import('../server/plugins/01.cron')).default as unknown as () => void
+  plugin()
+  expect(calls.schedule).not.toHaveBeenCalled()
+  expect(immediate).not.toHaveBeenCalled()
 })

@@ -13,7 +13,8 @@ function blocked(){reportWorkerHealth(false,'desktop_unavailable')}
 function report(bootId=bootA,busy=false,extra:object={}){return reportSystemWatchdog({bootId,busy,...extra}) as {command:string;incidentId?:string}}
 beforeEach(()=>{
   vi.useFakeTimers();at(0);alerts.mockReset();db=new Database(':memory:')
-  db.exec("CREATE TABLE app_settings(key TEXT PRIMARY KEY,value TEXT,updated_at TEXT); CREATE TABLE jobs(id INTEGER,status TEXT,updated_at TEXT); INSERT INTO app_settings VALUES('orchestrator_watchdog_reboot_enabled','1','');")
+  db.exec("CREATE TABLE app_settings(key TEXT PRIMARY KEY,value TEXT,updated_at TEXT); CREATE TABLE jobs(id INTEGER,status TEXT,updated_at TEXT); CREATE TABLE audit_log(id INTEGER PRIMARY KEY,action TEXT,detail TEXT,created_at TEXT); CREATE TABLE integration_outbox(unique_key TEXT PRIMARY KEY,status TEXT,attempt_count INTEGER,updated_at TEXT); INSERT INTO app_settings VALUES('orchestrator_watchdog_reboot_enabled','1',''),('orchestrator_alert_delay_minutes','0','');")
+  alerts.mockImplementation((key:string)=>{db.prepare("INSERT OR IGNORE INTO integration_outbox VALUES(?,'completed',1,'')").run(key);return true})
 })
 afterEach(()=>{db.close();vi.useRealTimers()})
 it('blocks job claims on lock and stale health; sends one immediate incident alert',()=>{
@@ -73,9 +74,53 @@ it('monitors first startup even if the GUI worker has never connected',()=>{
   report();expect(alerts).toHaveBeenCalledTimes(1)
 })
 
-it('one inconclusive probe pauses claims without paging, sustained failures alert once',()=>{
+it('inconclusive probes pause claims immediately but wait for the configured grace period',()=>{
+  db.exec("UPDATE app_settings SET value='10' WHERE key='orchestrator_alert_delay_minutes'")
   reportWorkerHealth(true,'ready');at(1000);reportWorkerHealth(false,'probe_failed')
   expect(workerCanClaimJobs()).toBe(false);expect(alerts).not.toHaveBeenCalled()
-  at(61000);reportWorkerHealth(false,'probe_failed');evaluateWorkerWatchdog()
+  at(601000);reportWorkerHealth(false,'probe_failed');evaluateWorkerWatchdog()
   expect(alerts).toHaveBeenCalledTimes(1)
+})
+
+it('defaults to ten minutes, records a short outage and recovery without either notification',()=>{
+ db.exec("DELETE FROM app_settings WHERE key='orchestrator_alert_delay_minutes'")
+ blocked();expect(evaluateWorkerWatchdog()?.startedAt).toBe(new Date(start).toISOString())
+ at(180000);reportWorkerHealth(true,'ready')
+ expect(alerts).not.toHaveBeenCalled()
+ expect(db.prepare("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").get()).toMatchObject({detail:expect.stringContaining('resolved_silently')})
+})
+it('alerts exactly at the delay and sends recovery only after the alert',()=>{
+ db.exec("UPDATE app_settings SET value='10' WHERE key='orchestrator_alert_delay_minutes'")
+ blocked();at(599999);blocked();expect(alerts).not.toHaveBeenCalled()
+ at(600000);blocked();evaluateWorkerWatchdog();expect(alerts).toHaveBeenCalledTimes(1)
+ reportWorkerHealth(true,'ready');evaluateWorkerWatchdog();expect(alerts).toHaveBeenCalledTimes(2)
+})
+it('persists the original start across evaluations and reason changes, retaining the one-hour reboot deadline',()=>{
+ db.exec("UPDATE app_settings SET value='10' WHERE key='orchestrator_alert_delay_minutes'")
+ blocked();const first=evaluateWorkerWatchdog()!
+ at(300000);reportWorkerHealth(false,'probe_failed');expect(evaluateWorkerWatchdog()?.startedAt).toBe(first.startedAt)
+ expect(alerts).not.toHaveBeenCalled()
+ at(600000);evaluateWorkerWatchdog();expect(alerts).toHaveBeenCalledTimes(1)
+ at(3599999);expect(report().command).toBe('none')
+ at(3600000);expect(report().command).toBe('prepare-reboot')
+})
+it('applies a changed delay to the current incident without restarting its clock',()=>{
+ db.exec("UPDATE app_settings SET value='10' WHERE key='orchestrator_alert_delay_minutes'")
+ blocked();at(300000);evaluateWorkerWatchdog();expect(alerts).not.toHaveBeenCalled()
+ db.exec("UPDATE app_settings SET value='5' WHERE key='orchestrator_alert_delay_minutes'")
+ evaluateWorkerWatchdog();expect(alerts).toHaveBeenCalledTimes(1)
+})
+
+it('suppresses an unsent queued warning and recovery if delivery was never attempted',()=>{
+ blocked()
+ db.exec("UPDATE integration_outbox SET status='pending',attempt_count=0")
+ reportWorkerHealth(true,'ready')
+ expect(alerts).toHaveBeenCalledTimes(1)
+ expect(db.prepare('SELECT status FROM integration_outbox').get()).toEqual({status:'superseded'})
+})
+
+it('does not send a recovery when all warning deliveries failed and are waiting for retry',()=>{
+ blocked();db.exec("UPDATE integration_outbox SET status='pending',attempt_count=3")
+ reportWorkerHealth(true,'ready');expect(alerts).toHaveBeenCalledTimes(1)
+ expect(db.prepare('SELECT status FROM integration_outbox').get()).toEqual({status:'superseded'})
 })

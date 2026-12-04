@@ -6,12 +6,12 @@ const section = computed(() => {
   return route.path === '/admin' ? 'calendar' : 'overview'
 })
 const groups = computed(() => section.value === 'calendar' ? [] : section.value === 'overview'
-  ? [{ title: 'Pregled', links: [{ label: 'Log', to: '/admin/logs' }, { label: 'Obvestila', to: '/admin/notifications' }] }]
+  ? [{ title: 'Pregled', links: [{ label: 'Log aktivnosti', to: '/admin/logs' }, { label: 'Log Bentral sync', to: '/admin/logs/bentral' }, { label: 'Log orchestratorja', to: '/admin/logs/orchestrator' }, { label: 'Log integracij', to: '/admin/logs/integrations' }, { label: 'Obvestila', to: '/admin/notifications' }, { label: 'Odpiranja portala', to: '/admin/portal-visits' }] }]
   : section.value === 'content'
-    ? [{ title: 'Vsebina', links: [{ label: 'Restavracije', to: '/admin/content/restaurants' }, { label: 'Predlogi', to: '/admin/content/suggestions' }, { label: 'FAQ', to: '/admin/content/faq' }, { label: 'Navodila', to: '/admin/content/how-to' }, { label: 'Hišni red', to: '/admin/content/house-rules' }, { label: 'Novice', to: '/admin/news' }] }]
+    ? [{ title: 'Vsebina', links: [{ label: 'Restavracije', to: '/admin/content/restaurants' }, { label: 'Predlogi', to: '/admin/content/suggestions' }, { label: 'FAQ', to: '/admin/content/faq' }, { label: 'Navodila', to: '/admin/content/how-to' }, { label: 'Hišni red', to: '/admin/content/house-rules' }, { label: 'Novice', to: '/admin/news' }, { label: 'Instagram', to: '/admin/content/instagram' }] }]
     : [
         { title: 'Splošno', links: [{ label: 'Splošno', to: '/admin/settings/general' }, { label: 'Lokacije', to: '/admin/settings/locations' }, { label: 'Osebje', to: '/admin/staff' }, { label: 'Priporočilo za zajtrk', to: '/admin/settings/services/breakfast' }, { label: 'Priporočilo za kolesa', to: '/admin/settings/services/ebikes' }] },
-        { title: 'Platforma', links: [{ label: 'Bentral', to: '/admin/settings/integrations/bentral' }, { label: 'WhatsApp', to: '/admin/settings/integrations/whatsapp' }, { label: 'Orchestrator', to: '/admin/orchestrator' }] },
+        { title: 'Platforma', links: [{ label: 'Bentral', to: '/admin/settings/integrations/bentral' }, { label: 'Obveščanje', to: '/admin/settings/integrations/notifications' }, { label: 'Instagram', to: '/admin/settings/integrations/instagram' }, { label: 'Orchestrator', to: '/admin/orchestrator' }] },
       ])
 function active(to: string) { return route.path === to }
 </script>

@@ -3,7 +3,6 @@ import { getDb, now, today, guestTokenExpiry } from '../db/index'
 import { getTwilioConfig, getWhatsAppProvider } from './whatsapp'
 import { getPaymentProvider } from './payment/index'
 import { notifyAdmins } from './notify'
-import { getEmailConfig, sendEmail } from './email'
 import { useRuntimeConfig } from '#imports'
 
 export interface PartnerOrder {
@@ -220,7 +219,6 @@ export async function sendBreakfastToPartner(orderId: number): Promise<void> {
 
   const settings = getBreakfastSettings(order.partner_id ?? undefined)
   const config = useRuntimeConfig()
-  const emailConfig = getEmailConfig()
   const baseUrl = (config.public.baseUrl as string) || 'http://localhost:3000'
   const confirmationUrl = `${baseUrl}/partner/breakfast/${order.partner_confirmation_token}`
   const message = buildPartnerMessage(order, confirmationUrl)
@@ -232,16 +230,6 @@ export async function sendBreakfastToPartner(orderId: number): Promise<void> {
   if (!recipientWhatsapp) throw new Error('Partner WhatsApp ni nastavljen')
 
   const deliveries: Promise<unknown>[] = [getWhatsAppProvider().send(recipientWhatsapp, message)]
-  if (settings.partnerEmail && emailConfig.configured) {
-    deliveries.push(sendEmail({
-      apiKey: emailConfig.apiKey,
-      from: emailConfig.from,
-      to: settings.partnerEmail,
-      subject: `Novo naročilo zajtrka – ${order.apartment}`,
-      html: `<h2>Novo naročilo zajtrka</h2><p>${message.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>')}</p><p><a href="${confirmationUrl}">Potrdi ali zavrni naročilo</a></p>`,
-    }))
-  }
-
   const results = await Promise.allSettled(deliveries)
   const failures = results.filter(result => result.status === 'rejected') as PromiseRejectedResult[]
   if (failures.length) {

@@ -162,6 +162,7 @@ watch(() => route.path, closeDrawer)
           </a>
         </div>
         <span class="guest-footer__copy">Maple &amp; Pine Apartments · Bled, Slovenia</span>
+        <small v-if="guestToken" class="max-w-lg text-xs leading-relaxed">{{ ({sl:'Pri vaši rezervaciji beležimo odpiranja, oglede rubrik in izbrane klike s časom uporabe, brez analitičnih piškotkov. Evidenca ostane pri gostitelju.',en:'We record portal openings, section views and selected clicks with your reservation and time of use, without analytics cookies. Records stay with the host.',de:'Der Gastgeber erfasst Portalaufrufe, Rubrikansichten und ausgewählte Klicks mit Reservierung und Uhrzeit, ohne Analyse-Cookies.',hr:'Otvaranja portala, pregledi rubrika i odabrani klikovi bilježe se uz rezervaciju i vrijeme, bez analitičkih kolačića. Evidencija ostaje kod domaćina.',sr:'Otvaranja portala, pregledi rubrika i odabrani klikovi beleže se uz rezervaciju i vreme, bez analitičkih kolačića. Evidencija ostaje kod domaćina.'})[locale] }}</small>
       </div>
     </footer>
   </div>
