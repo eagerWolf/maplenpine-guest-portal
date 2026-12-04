@@ -141,6 +141,9 @@ function fmtTs(ts: string | null) {
   <div>
     <h1 class="text-xl font-semibold text-stone-800 mb-6">Statistika prodaje</h1>
 
+    <AdminWebsiteBookings />
+
+    <h2 class="text-lg font-semibold mb-4">Prodaja dodatnih storitev</h2>
     <!-- KPI Stats -->
     <div class="grid grid-cols-2 gap-3 mb-6 sm:grid-cols-5">
       <div class="bg-white rounded-xl border border-stone-200 p-4">

@@ -6,7 +6,7 @@ const section = computed(() => {
   return route.path === '/admin' ? 'calendar' : 'overview'
 })
 const groups = computed(() => section.value === 'calendar' ? [] : section.value === 'overview'
-  ? [{ title: 'Pregled', links: [{ label: 'Log aktivnosti', to: '/admin/logs' }, { label: 'Log Bentral sync', to: '/admin/logs/bentral' }, { label: 'Log orchestratorja', to: '/admin/logs/orchestrator' }, { label: 'Log integracij', to: '/admin/logs/integrations' }, { label: 'Obvestila', to: '/admin/notifications' }, { label: 'Odpiranja portala', to: '/admin/portal-visits' }] }]
+  ? [{ title: 'Pregled', links: [{ label: 'Log aktivnosti', to: '/admin/logs' }, { label: 'Log Bentral sync', to: '/admin/logs/bentral' }, { label: 'Log orchestratorja', to: '/admin/logs/orchestrator' }, { label: 'Log integracij', to: '/admin/logs/integrations' }, { label: 'Obvestila', to: '/admin/notifications' }, { label: 'Odpiranja portala', to: '/admin/portal-visits' }, { label: 'Statistika', to: '/admin/sales' }] }]
   : section.value === 'content'
     ? [{ title: 'Vsebina', links: [{ label: 'Restavracije', to: '/admin/content/restaurants' }, { label: 'Predlogi', to: '/admin/content/suggestions' }, { label: 'FAQ', to: '/admin/content/faq' }, { label: 'Navodila', to: '/admin/content/how-to' }, { label: 'Hišni red', to: '/admin/content/house-rules' }, { label: 'Novice', to: '/admin/news' }, { label: 'Instagram', to: '/admin/content/instagram' }] }]
     : [

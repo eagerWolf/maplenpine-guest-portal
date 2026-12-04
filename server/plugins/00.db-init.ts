@@ -1,3 +1,4 @@
+import { migrateWebsiteBookings } from '../utils/websiteBookings'
 import { initializeSendingSettings } from '../utils/sendingSettings'
 import { migrateWhatsAppDelivery } from '../utils/whatsappDelivery'
 import { migratePortalVisits } from '../utils/portalVisits'
@@ -744,6 +745,7 @@ export default defineNitroPlugin(() => {
   initializeSendingSettings(db)
   migrateWhatsAppDelivery(db)
   migratePortalVisits(db)
+  migrateWebsiteBookings(db)
 
   console.log('[db] Schema ready')
 })
