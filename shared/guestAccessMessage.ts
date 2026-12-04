@@ -48,10 +48,22 @@ export function guestAccessMessage(reservation: GuestMessageReservation, pin: st
     hr: `Pozdrav${name},\n\nvaša osobna šifra za ulazak u ${plural ? 'apartmane' : 'apartman'} ${door} je:\n\n${pin}\n\nŠifra vrijedi od ${from} do ${until}.\n\nViše informacija o vašem boravku, upute za dolazak i preporuke pronaći ćete na svom osobnom portalu:\n${portalLink}\n\nSrdačan pozdrav,\n${signature}`,
     sr: `Zdravo${name},\n\nvaša lična šifra za ulazak u ${plural ? 'apartmane' : 'apartman'} ${door} je:\n\n${pin}\n\nŠifra važi od ${from} do ${until}.\n\nViše informacija o vašem boravku, uputstva za dolazak i preporuke pronaći ćete na svom ličnom portalu:\n${portalLink}\n\nSrdačan pozdrav,\n${signature}`,
   }
-  const notices: Record<string, Record<string, string>> = {
-    updated: { sl: 'Veljavnost vaše kode za vstop je posodobljena.', en: 'The validity of your access code has been updated.', de: 'Die Gültigkeit Ihres Zugangscodes wurde aktualisiert.', hr: 'Valjanost vaše šifre za ulazak je ažurirana.', sr: 'Važenje vaše šifre za ulazak je ažurirano.' },
-    replaced: { sl: 'Vaša koda za vstop je zamenjana. Uporabite spodnjo novo kodo.', en: 'Your access code has changed. Please use the new code below.', de: 'Ihr Zugangscode wurde geändert. Bitte verwenden Sie den neuen Code unten.', hr: 'Vaša šifra za ulazak je promijenjena. Koristite novu šifru u nastavku.', sr: 'Vaša šifra za ulazak je promenjena. Koristite novu šifru u nastavku.' },
+  const apartment = plural ? 'apartmaja' : 'apartma'
+  const shortMessages: Record<string, Record<string,string>> = {
+    replaced: {
+      sl: `Hej${name},\n\nvaša nova koda za vstop v ${apartment} ${door} je:\n\n${pin}\n\nLep pozdrav,\n${signature}`,
+      en: `Hi${name},\n\nyour new access code for ${plural ? 'apartments' : 'apartment'} ${door} is:\n\n${pin}\n\nBest regards,\n${signature}`,
+      de: `Hallo${name},\n\nIhr neuer Zugangscode für ${plural ? 'die Apartments' : 'das Apartment'} ${door} lautet:\n\n${pin}\n\nFreundliche Grüße\n${signature}`,
+      hr: `Pozdrav${name},\n\nvaša nova šifra za ulazak u ${plural ? 'apartmane' : 'apartman'} ${door} je:\n\n${pin}\n\nSrdačan pozdrav,\n${signature}`,
+      sr: `Zdravo${name},\n\nvaša nova šifra za ulazak u ${plural ? 'apartmane' : 'apartman'} ${door} je:\n\n${pin}\n\nSrdačan pozdrav,\n${signature}`,
+    },
+    updated: {
+      sl: `Hej${name},\n\nvaša koda za vstop v ${apartment} ${door} zdaj velja od ${from} do ${until}.\n\nLep pozdrav,\n${signature}`,
+      en: `Hi${name},\n\nyour access code for ${plural ? 'apartments' : 'apartment'} ${door} is now valid from ${from} until ${until}.\n\nBest regards,\n${signature}`,
+      de: `Hallo${name},\n\nIhr Zugangscode für ${plural ? 'die Apartments' : 'das Apartment'} ${door} ist jetzt vom ${from} bis zum ${until} gültig.\n\nFreundliche Grüße\n${signature}`,
+      hr: `Pozdrav${name},\n\nvaša šifra za ulazak u ${plural ? 'apartmane' : 'apartman'} ${door} sada vrijedi od ${from} do ${until}.\n\nSrdačan pozdrav,\n${signature}`,
+      sr: `Zdravo${name},\n\nvaša šifra za ulazak u ${plural ? 'apartmane' : 'apartman'} ${door} sada važi od ${from} do ${until}.\n\nSrdačan pozdrav,\n${signature}`,
+    },
   }
-  const notice = notices[kind]?.[language]
-  return notice ? `${notice}\n\n${messages[language]!}` : messages[language]!
+  return shortMessages[kind]?.[language] || messages[language]!
 }

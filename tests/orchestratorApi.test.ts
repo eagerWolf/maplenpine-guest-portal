@@ -216,7 +216,7 @@ describe('Orchestrator HTTP endpointa', () => {
     await resultsHandler(auth)
     expect(db.prepare("SELECT COUNT(*) n FROM integration_outbox WHERE unique_key='ekey-job:2:guest-pin'").get()).toEqual({n:1})
     await processIntegrationOutbox('2026-08-01T12:00:00.000Z')
-    expect(sendBentralGuestMessage).toHaveBeenCalledWith('test-bentral-key','R-1',expect.stringContaining('validity of your access code has been updated'))
+    expect(sendBentralGuestMessage).toHaveBeenCalledWith('test-bentral-key','R-1',expect.stringContaining('is now valid from'))
   })
 
   it('queues replacement insertion only after confirmed cancellation for an active reservation', async () => {

@@ -100,7 +100,22 @@ it('uses English for German-language reservations and overrides for every Bentra
       const text = guestAccessMessage(reservation, '9876', 'https://portal.test/guest/example', kind)
       expect(text).toContain('Hi Anna,')
       expect(text).not.toContain('Hallo')
-      expect(text).toContain('personal guest portal')
+      if(kind==='created' || kind==='portal_only')expect(text).toContain('personal guest portal')
+      else expect(text).not.toContain('https://portal.test/guest/example')
     }
   }
+})
+
+it('keeps the first message complete, replacements PIN-only and validity updates date-only in every supported language',()=>{
+ const base={first_name:'Ana',door:'Maple',check_in:'2026-12-10',check_out:'2026-12-15',access_valid_from:'2026-12-10 13:00',access_valid_until:'2026-12-15 11:30'}
+ for(const language of ['sl','en','de','hr','sr']){
+  const reservation={...base,guest_lang:language}
+  const created=guestAccessMessage(reservation,'5678','https://portal.test/guest/example','created')
+  expect(created).toContain('5678');expect(created).toContain('10.12.2026');expect(created).toContain('https://portal.test/guest/example')
+  const replaced=guestAccessMessage(reservation,'5678','https://portal.test/guest/example','replaced')
+  expect(replaced).toContain('5678');expect(replaced).toContain('Maple');expect(replaced).not.toContain('2026');expect(replaced).not.toContain('https://')
+  const updated=guestAccessMessage(reservation,'5678','https://portal.test/guest/example','updated')
+  expect(updated).toContain('10.12.2026');expect(updated).toContain('15.12.2026');expect(updated).toContain('13:00');expect(updated).toContain('11:30')
+  expect(updated).not.toContain('5678');expect(updated).not.toContain('https://')
+ }
 })
