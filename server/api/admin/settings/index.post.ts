@@ -49,6 +49,7 @@ const ALLOWED_KEYS = [
   'twilio_auth_token',
   'twilio_whatsapp_from',
   'twilio_staff_content_sid',
+  'twilio_system_content_sid',
   'twilio_worker_content_sid',
   'auth_email_from',
   'ebike_enabled',
@@ -88,6 +89,7 @@ export default defineEventHandler(async (event) => {
     try { validateBentralUnitIds(effective.bentral_unit_id_maple || '', effective.bentral_unit_id_pine || '') }
     catch { throw createError({ statusCode: 400, statusMessage: 'Vnesi različna Bentral ID-ja enot za Maple in Pine.' }) }
   }
+  if (body.twilio_system_content_sid && !/^HX[a-fA-F0-9]{32}$/.test(body.twilio_system_content_sid)) throw createError({statusCode:400,statusMessage:'Neveljaven Content SID za skupna sistemska obvestila.'})
   if (body.twilio_worker_content_sid && !/^HX[a-fA-F0-9]{32}$/.test(body.twilio_worker_content_sid)) throw createError({statusCode:400,statusMessage:'Neveljaven Content SID za sistemska obvestila.'})
   if (body.twilio_staff_content_sid && !/^HX[a-fA-F0-9]{32}$/.test(body.twilio_staff_content_sid)) throw createError({statusCode:400,statusMessage:'Twilio Content SID mora imeti obliko HX in 32 šestnajstiških znakov.'})
   for (const apartment of ['maple', 'pine']) {

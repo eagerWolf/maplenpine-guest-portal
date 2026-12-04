@@ -36,3 +36,15 @@ it('allows an explicit manual test while automatic delivery remains disabled',as
   await expect(getWhatsAppProvider().send('+38640111111','Obvestilo')).rejects.toThrow('disabled')
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+it('separates staff Utility tasks from system messages while retaining all three system variables',async()=>{
+ vi.stubEnv('PORTAL_WHATSAPP_ENABLED','true')
+ const systemSid='HX'+'b'.repeat(32)
+ values.set('twilio_account_sid','ACtest');values.set('twilio_auth_token','secret');values.set('twilio_whatsapp_from','+10000000000');values.set('twilio_staff_content_sid',sid);values.set('twilio_system_content_sid',systemSid)
+ const fetch=vi.fn().mockResolvedValue({ok:true,json:async()=>({sid:'SM'+'a'.repeat(32),status:'queued'})});vi.stubGlobal('fetch',fetch)
+ await getWhatsAppProvider().send('+38640111111','Delovna naloga\nPine\nhttps://portal.test/cleaning/test-link')
+ expect((fetch.mock.calls[0]?.[1].body as URLSearchParams).get('ContentSid')).toBe(sid)
+ await getWhatsAppProvider({serviceNotice:true}).send('+38640111111','Težava\nWorker se ne javlja\nhttps://portal.test/admin')
+ const params=fetch.mock.calls[1]?.[1].body as URLSearchParams
+ expect(params.get('ContentSid')).toBe(systemSid)
+ expect(JSON.parse(params.get('ContentVariables')!)).toEqual({'1':'Težava','2':'Worker se ne javlja','3':'https://portal.test/admin'})
+})

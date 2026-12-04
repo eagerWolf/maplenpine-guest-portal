@@ -1,4 +1,16 @@
-# Skupna WhatsApp predloga – 26. november 2026
+# WhatsApp predloge — stanje 4. decembra 2026
+
+Twilio Content API neposredno potrjuje:
+
+- `maplenpine_staff_task_v1`: slovenska predloga, Approved / Utility, tri spremenljivke.
+- `maplenpine_service_status_v1`: Approved / Marketing, ena spremenljivka; ni vključena kot rešitev za sistemske Utility dogodke.
+- `maplenpine_staff_notice_v2`: Approved / Marketing; dosedanja skupna predloga.
+
+Delovna obvestila (prihod, sprememba/odpoved rezervacije, čiščenje, potrditev menjave PIN-a) uporabljajo Utility predlogo prek `twilio_staff_content_sid`. Sistemska opozorila ohranijo dosedanjo skupno predlogo prek `twilio_system_content_sid`, s tremi spremenljivkami in vsemi podrobnostmi. Neobvezni `twilio_worker_content_sid` je prazen; po ustrezni odobritvi lahko uporabi enovrstično sistemsko predlogo z eno spremenljivko. Ročni testi sledijo isti ločitvi in se pošiljajo samo trenutno prijavljenemu administratorju.
+
+Oba portala uporabljata enako izbiro predlog. Nastavitve pošiljanja, prejemniki in izolacija testa niso spremenjeni. Konfiguracijski postopek pred zapisom ponovno preveri Approved / Utility, račun, jezik in spremenljivke ter shrani zasebno kopijo prejšnjih nastavitev. Ni samodejnega ponavljanja starih sporočil ali pošiljanja dodatnih testov. Sistemskih Marketing omejitev ne obravnavamo kot odpravljenih.
+
+## Zgodovina 26. novembra 2026
 
 Vsa WhatsApp obvestila in ročni testi uporabljajo izključno nastavitev `twilio_staff_content_sid` za `maplenpine_staff_notice_v2` (Content SID `HXa858f0f648e8f32b0ece06b10b6f490e`). Spremenljivke so 1 = naslov, 2 = podrobnosti, 3 = povezava. Besedila posameznih obvestil ostajajo nastavljiva.
 

@@ -43,6 +43,7 @@ const form = reactive({
   twilio_auth_token: '',
   twilio_whatsapp_from: '',
   twilio_staff_content_sid: '',
+  twilio_system_content_sid: '',
   twilio_worker_content_sid: '',
 })
 
@@ -56,6 +57,7 @@ watch(settings, (s) => {
   form.twilio_auth_token = s.twilio_auth_token ?? ''
   form.twilio_whatsapp_from = s.twilio_whatsapp_from ?? ''
   form.twilio_worker_content_sid = s.twilio_worker_content_sid ?? ''
+  form.twilio_system_content_sid = s.twilio_system_content_sid ?? ''
   form.twilio_staff_content_sid = s.twilio_staff_content_sid ?? ''
 }, { immediate: true })
 
@@ -135,10 +137,11 @@ async function save() {
           <p class="text-xs text-stone-400 mt-1">Twilio WhatsApp-enabled številka, brez predpone "whatsapp:"</p>
         </div>
         <div>
-          <label class="block text-sm font-medium text-stone-600 mb-1">Skupna predloga staff_notice_v2 (Content SID)</label>
+          <label class="block text-sm font-medium text-stone-600 mb-1">Predloga za delovna obvestila osebju (Content SID)</label>
           <input v-model="form.twilio_staff_content_sid" placeholder="HX…" class="w-full px-3 py-2 border rounded-lg font-mono text-sm" />
+          <label class="mt-3 block text-sm">Skupna predloga za sistemska opozorila (3 spremenljivke)</label><input v-model="form.twilio_system_content_sid" placeholder="HX…" class="mt-1 w-full px-3 py-2 border rounded-lg font-mono text-sm" />
           <label class="mt-3 block text-sm">WhatsApp predloga za sistemska opozorila (neobvezno)</label><input v-model="form.twilio_worker_content_sid" placeholder="HX…" class="mt-1 w-full px-3 py-2 border rounded-lg font-mono text-sm" />
-          <p v-pre class="text-xs text-stone-400 mt-1">Obvestila osebju uporabljajo skupno predlogo; sistemska lahko uporabijo ločeno predlogo po odobritvi Mete. Predloga: Maple &amp; Pine — obvestilo: {{1}}. Podrobnosti: {{2}}. Povezava: {{3}}. Pred uporabo mora biti odobrena v Twiliu/WhatsAppu.</p>
+          <p v-pre class="text-xs text-stone-400 mt-1">Delovna obvestila uporabljajo predlogo za osebje. Sistemska uporabljajo svojo skupno predlogo s tremi spremenljivkami ali neobvezno enovrstično predlogo z eno spremenljivko po odobritvi Mete. Spremenljivke skupnih predlog: {{1}} naslov, {{2}} podrobnosti, {{3}} povezava. Enovrstična sistemska predloga uporablja samo {{1}}. Pred uporabo mora biti odobrena v Twiliu/WhatsAppu.</p>
         </div>
       </div>
     </div>
@@ -178,7 +181,7 @@ _Maple &amp; Pine_</pre>
         </div>
       </details>
       <pre class="whitespace-pre-wrap rounded-lg bg-stone-50 p-3 text-sm">{{ preview }}</pre>
-      <p class="text-xs text-stone-500">Na WhatsAppu bo vsebina vseh vrst obvestil vstavljena v skupno predlogo staff_notice_v2. Testna povezava za čiščenje ne omogoča potrditve.</p>
+      <p class="text-xs text-stone-500">Na WhatsAppu se uporabi predloga za izbrano vrsto: delovna obvestila za osebje, sistemska opozorila za skrbnika. Testna povezava za čiščenje ne omogoča potrditve.</p>
       <button :disabled="testIsolation || testing || saving || !testRecipient?.valid" class="bg-pine-600 text-white rounded-lg px-4 py-2 disabled:opacity-50" @click="sendTest">{{ testing ? 'Pošiljam…' : 'Shrani in pošlji ta test meni' }}</button>
       <p role="status" class="text-sm">{{ testStatus }}</p>
     </section>

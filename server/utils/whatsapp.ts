@@ -127,7 +127,7 @@ export function getTwilioConfig(options: { manualTest?: boolean; workerAlert?: b
 
   const db = getDb()
   const rows = db.prepare(
-    `SELECT key, value FROM app_settings WHERE key IN ('twilio_account_sid', 'twilio_auth_token', 'twilio_whatsapp_from', 'twilio_staff_content_sid', 'twilio_worker_content_sid')`,
+    `SELECT key, value FROM app_settings WHERE key IN ('twilio_account_sid', 'twilio_auth_token', 'twilio_whatsapp_from', 'twilio_staff_content_sid', 'twilio_system_content_sid', 'twilio_worker_content_sid')`,
   ).all() as Array<{ key: string; value: string }>
   const dbSettings = Object.fromEntries(rows.map(r => [r.key, decodeSetting(r.key, r.value)]))
 
@@ -139,7 +139,7 @@ export function getTwilioConfig(options: { manualTest?: boolean; workerAlert?: b
     accountSid,
     authToken,
     whatsappFrom,
-    staffContentSid: ((options.workerAlert || options.serviceNotice) && dbSettings.twilio_worker_content_sid) || dbSettings.twilio_staff_content_sid || '',
+    staffContentSid: ((options.workerAlert || options.serviceNotice) && (dbSettings.twilio_worker_content_sid || dbSettings.twilio_system_content_sid)) || dbSettings.twilio_staff_content_sid || '',
     workerContentSid:dbSettings.twilio_worker_content_sid,
     configured: Boolean(accountSid && authToken && whatsappFrom),
   }

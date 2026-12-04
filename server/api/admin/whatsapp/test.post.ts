@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const body = '[TEST] ' + renderNotificationTemplate(value(`notification_template_${type}`) || defaultNotificationTemplate,notificationSamples[type as EditableNotificationEvent]+'\n'+link,base)
   let status = 'sent'
   let receipt:unknown
-  try { receipt=await getWhatsAppProvider({ manualTest: true }).send(recipient,body) }
+  try { receipt=await getWhatsAppProvider({ manualTest: true,serviceNotice: !['arrival_today','reservation_changed','reservation_cancelled','cleaning_reminder','cleaning_completed','pin_replaced'].includes(type) }).send(recipient,body) }
   catch(error) { receipt=error; status = 'failed' }
   const result=db.prepare(`INSERT INTO notification_log(channel,event_type,recipient,body,status,created_at) VALUES('whatsapp',?,?,?,?,?)`).run(`test_${type}`,recipient,body,status,now())
   linkDelivery(result.lastInsertRowid,receipt)
