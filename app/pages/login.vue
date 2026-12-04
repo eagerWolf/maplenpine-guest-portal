@@ -97,6 +97,7 @@ async function submitLogin(event: SubmitEvent) {
         <button type="submit" class="login-btn" :disabled="loading">
           {{ loading ? 'Prijavljam…' : 'Prijava' }}
         </button>
+        <NuxtLink to="/activate" class="text-center text-sm text-pine-700 underline">Zahtevaj aktivacijsko povezavo</NuxtLink>
         <NuxtLink to="/forgot-password" class="text-center text-sm text-pine-700 underline">Pozabil sem geslo</NuxtLink>
       </form>
   </div>

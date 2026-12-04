@@ -14,9 +14,9 @@ async function removePerson(person:Person){
  finally{deleting.value=null}
 }
 const blank=()=>({name:'',email:'',role:'staff',guest_contact:false,portal_access:false,notifications_enabled:true,staff_manager:false,notify_housekeeper:false,notify_checkin:false,whatsapp_phone:'',active:true})
-const form=ref(blank()),editing=ref<number|null>(null),open=ref(false),busy=ref(false),error=ref(''),activation=ref('')
+const form=ref(blank()),editing=ref<number|null>(null),open=ref(false),busy=ref(false),error=ref(''),activation=ref(''),activationEmailSent=ref(false)
 function edit(p?:Person){if(busy.value)return;if(open.value && editing.value===(p?.id??null)){open.value=false;return;}editing.value=p?.id??null;form.value=p?{name:p.name||p.email,email:p.email.endsWith('@staff.invalid')?'':p.email,role:p.role,guest_contact:!!p.guest_contact,portal_access:!!p.portal_access,notifications_enabled:p.notifications_enabled!==0,staff_manager:!!p.staff_manager,notify_housekeeper:!!p.notify_housekeeper,notify_checkin:!!p.notify_checkin,whatsapp_phone:p.whatsapp_phone||'',active:!!p.active}:blank();error.value='';open.value=true}
-async function save(){busy.value=true;error.value='';try{const result=await $fetch<{activationUrl?:string|null}>(editing.value?`/api/admin/users/${editing.value}`:'/api/admin/users',{method:editing.value?'PATCH':'POST',body:form.value});activation.value=result.activationUrl||'';await refresh();open.value=false}catch(e:any){error.value=e?.data?.statusMessage||'Shranjevanje ni uspelo.'}finally{busy.value=false}}
+async function save(){busy.value=true;error.value='';try{const result=await $fetch<{activationUrl?:string|null;activationEmailSent?:boolean}>(editing.value?`/api/admin/users/${editing.value}`:'/api/admin/users',{method:editing.value?'PATCH':'POST',body:form.value});activation.value=result.activationUrl||'';activationEmailSent.value=!!result.activationEmailSent;await refresh();open.value=false}catch(e:any){error.value=e?.data?.statusMessage||'Shranjevanje ni uspelo.'}finally{busy.value=false}}
 function roles(p:Person){return [p.notify_housekeeper?'Čistilka':'',p.notify_checkin?'Sprejem':'',p.staff_manager?'Skrbnik':''].filter(Boolean)}
 </script>
 <template>
@@ -25,7 +25,7 @@ function roles(p:Person){return [p.notify_housekeeper?'Čistilka':'',p.notify_ch
       <div><h1>Osebje</h1><p>Kontakti, vloge in dostop do portala na enem mestu.</p></div>
       <button class="add-person" :disabled="busy" @click="edit()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Dodaj osebo</button>
     </header>
-    <div v-if="activation" class="activation"><label>Aktivacijska povezava — posredujte jo osebi<input :value="activation" readonly /></label></div>
+    <div v-if="activation" class="activation"><label>{{activationEmailSent?'Aktivacijska povezava je bila oddana po e-pošti. Kopija za ročno posredovanje:':'Oddaja aktivacijske e-pošte ni potrjena. Povezavo lahko posredujete ročno:'}}<input :value="activation" readonly /></label></div>
     <p v-if="deleteError" role="alert" class="delete-error">{{ deleteError }}</p>
     <article v-if="open && editing===null" class="person-card expanded new-person">
       <div class="new-header"><h2>Nova oseba</h2><p>Dodajte kontakt in izberite njegove vloge.</p></div>

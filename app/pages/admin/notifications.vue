@@ -52,6 +52,7 @@ function eventLabel(e: string) {
     backup_failed: 'Napaka varnostne kopije',
     issue_recovered: 'Težava odpravljena',
     orchestrator_offline: 'Worker ni dosegljiv',
+    account_activation: 'Aktivacija računa',
     orchestrator_recovered: 'Worker ponovno povezan',
     orchestrator_reboot: 'Reboot Windows',
     orchestrator_recovery_failed: 'Obnova Windows ni uspela',

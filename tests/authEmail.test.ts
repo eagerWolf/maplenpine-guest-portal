@@ -49,3 +49,9 @@ it('records a definite provider rejection as failure and leaves other transports
  await expect(sendAuthEmail({to:'owner@example.com',subject:'reset',html:'body'})).rejects.toThrow('HTTP 400')
  expect(db.prepare('SELECT status FROM notification_log').get()).toEqual({status:'failed'})
 })
+it('records activation email without storing the activation link or token',async()=>{
+ await sendAuthEmail({to:'owner@example.com',subject:'Aktivacija',html:'https://portal.test/activate?token=private-activation',purpose:'activation'})
+ const row=db.prepare('SELECT * FROM notification_log').get()
+ expect(row).toMatchObject({event_type:'account_activation',status:'accepted'})
+ expect(JSON.stringify(row)).not.toContain('private-activation')
+})

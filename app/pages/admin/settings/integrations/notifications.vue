@@ -88,14 +88,14 @@ async function save() {
     <section class="bg-white rounded-xl border border-stone-200 p-6 space-y-4">
       <h2 class="font-medium">Kaj naj portal pošilja?</h2>
       <p v-if="testIsolation" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Testni strežnik: samodejna sporočila, WhatsApp in zunanje integracije so blokirani tudi ob vključenem stikalu. E-poštni preizkus je dovoljen samo spodnjemu testnemu naslovniku.</p>
-      <label class="flex items-center gap-3 text-sm"><input v-model="form.notify_auth_email_enabled" type="checkbox" true-value="1" false-value="0">E-pošta za ponastavitev gesla (Twilio Email)</label>
+      <label class="flex items-center gap-3 text-sm"><input v-model="form.notify_auth_email_enabled" type="checkbox" true-value="1" false-value="0">E-pošta za aktivacijo in ponastavitev gesla (Twilio Email)</label>
       <label class="flex items-center gap-3 text-sm"><input v-model="form.notify_whatsapp_enabled" type="checkbox" true-value="1" false-value="0">Samodejna WhatsApp obvestila osebju</label>
       <label class="flex items-center gap-3 text-sm"><input v-model="form.notify_worker_alerts_enabled" type="checkbox" true-value="1" false-value="0">WhatsApp opozorila o stanju sistema</label>
       <label class="flex items-center gap-3 text-sm"><input v-model="form.notify_bentral_messages_enabled" type="checkbox" true-value="1" false-value="0">Sporočila gostom prek Bentrala</label>
       <p class="text-xs text-stone-500">Stikala veljajo takoj po shranjevanju, brez ponovnega zagona. Vklop zahteva tudi pravilno nastavljeno povezavo in odobrene predloge.</p>
     </section>
     <section class="bg-white rounded-xl border border-stone-200 p-6 space-y-4">
-      <h2 class="font-medium">E-pošta za ponastavitev gesla</h2>
+      <h2 class="font-medium">E-pošta za aktivacijo in ponastavitev gesla</h2>
       <label class="block text-sm">Pošiljatelj<input v-model="form.auth_email_from" type="email" class="mt-1 w-full border rounded-lg p-2"></label>
       <p class="text-sm text-stone-500">Twilio Email uporablja spodnjo skupno Twilio povezavo. Ponastavitev gesla ne vključi drugih e-poštnih obvestil.</p>
       <template v-if="testIsolation">

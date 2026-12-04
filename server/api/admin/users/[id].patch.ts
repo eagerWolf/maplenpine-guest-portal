@@ -1,3 +1,4 @@
+import { sendStaffActivation } from '../../../utils/activationEmail'
 import { staffActivation } from '../../../utils/staffDirectory'
 import { getDb, now } from '../../../db/index'
 import type { DbUser } from '../../../db/index'
@@ -123,6 +124,7 @@ export default defineEventHandler(async (event) => {
     db.prepare('DELETE FROM auth_tokens WHERE email=?').run(user.email)
     db.prepare('DELETE FROM password_reset_tokens WHERE user_id=?').run(user.id)
   }
-  if(nextAccess && !user.password_hash && (user.portal_access === 0 || nextEmail !== user.email)) activationUrl=staffActivation(db,nextEmail,String(useRuntimeConfig().public.baseUrl))
-  return { success: true, activationUrl }
+  if(nextAccess && (active===undefined ? user.active!==0 : active) && !user.password_hash && (user.portal_access === 0 || nextEmail !== user.email)) activationUrl=staffActivation(db,nextEmail,String(useRuntimeConfig().public.baseUrl))
+  const activationEmailSent=activationUrl ? await sendStaffActivation(nextEmail,activationUrl) : false
+  return { success: true, activationUrl, activationEmailSent }
 })
