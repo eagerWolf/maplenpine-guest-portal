@@ -82,10 +82,12 @@ export default defineEventHandler(async (event) => {
       }
       if (action === 'insert' && result.pin) {
         db.prepare('UPDATE reservations SET pin = ?, updated_at = ? WHERE id = ?').run(result.pin, now(), reservation.id)
-        const token = randomUUID()
-        db.prepare('INSERT INTO guest_tokens (reservation_id, token, expires_at, created_at) VALUES (?, ?, ?, ?)')
+        let access=db.prepare('SELECT token FROM guest_tokens WHERE reservation_id=? AND expires_at>? ORDER BY id DESC LIMIT 1').get(reservation.id,now()) as {token:string}|undefined
+        const token = access?.token || randomUUID()
+        if(!access) db.prepare('INSERT INTO guest_tokens (reservation_id, token, expires_at, created_at) VALUES (?, ?, ?, ?)')
           .run(reservation.id, token, guestTokenExpiry(reservation.check_out), now())
         const portalLink = `${config.public.baseUrl}/guest/${token}`
+        if(Number.isInteger(jobPayload._requestedByUserId)) enqueueIntegration(`ekey-job:${job.id}:requester`, 'pin_requester_whatsapp', {jobId:job.id,reservationId:reservation.id,userId:jobPayload._requestedByUserId})
         enqueueIntegration(`ekey-job:${job.id}:bentral`, 'bentral_ekey', { reservationId: reservation.id, pin: result.pin })
         enqueueIntegration(`ekey-job:${job.id}:guest-pin`, 'bentral_guest_message', { reservationId: reservation.id, pin: result.pin, portalLink, messageKind: jobPayload._pinReplaced ? 'replaced' : 'created', publicationKey: `ekey-job:${job.id}:bentral` })
       } else if (action === 'update' && reservation.pin) {
@@ -102,9 +104,9 @@ export default defineEventHandler(async (event) => {
         })
       } else if (action === 'cancel') {
         db.prepare('UPDATE reservations SET pin = NULL, updated_at = ? WHERE id = ?').run(now(), reservation.id)
-        db.prepare('DELETE FROM guest_tokens WHERE reservation_id = ?').run(reservation.id)
+        if(!jobPayload._replacePinAfterCancel || reservation.status!=='active') db.prepare('DELETE FROM guest_tokens WHERE reservation_id = ?').run(reservation.id)
         if (reservation.status === 'active' && jobPayload._replacePinAfterCancel) {
-          createJob(reservation.id, 'insert', { ...buildJobPayload(reservation, 'insert'), _pinReplaced: true } as ReturnType<typeof buildJobPayload>, job.triggered_by || 'pin_replacement')
+          createJob(reservation.id, 'insert', { ...buildJobPayload(reservation, 'insert'), _pinReplaced: true, ...(Number.isInteger(jobPayload._requestedByUserId) ? {_requestedByUserId:jobPayload._requestedByUserId} : {}) } as ReturnType<typeof buildJobPayload>, job.triggered_by || 'pin_replacement')
         }
       }
     })()

@@ -1,16 +1,20 @@
+import { fromZonedTime, formatInTimeZone } from 'date-fns-tz'
+import { accessOperator } from '../../../../utils/pinRequesterNotification'
 import { getDb, now } from '../../../../db/index'
 import type { Reservation } from '../../../../db/index'
 import { buildJobPayload, createJob } from '../../../../utils/jobs'
 
 function normalise(raw: string | undefined): string | null {
-  if (!raw) return null
+  if (typeof raw!=='string' || !raw) return null
   const v = raw.replace('T', ' ').trim()
-  return /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(v) ? v : null
+  if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(v))return null
+  const parsed=fromZonedTime(v,'Europe/Ljubljana')
+  return Number.isFinite(parsed.getTime()) && formatInTimeZone(parsed,'Europe/Ljubljana','yyyy-MM-dd HH:mm')===v ? v : null
 }
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event)
-  if (!['admin', 'staff'].includes(session.user.role)) {
+  if (!accessOperator(session.user.id)) {
     throw createError({ statusCode: 403, statusMessage: 'Ni dovoljenja' })
   }
 
@@ -20,6 +24,7 @@ export default defineEventHandler(async (event) => {
   const accessValidFrom = normalise(body.accessValidFrom)
   const accessValidUntil = normalise(body.accessValidUntil)
 
+  if((body.accessValidFrom!==undefined && !accessValidFrom) || (body.accessValidUntil!==undefined && !accessValidUntil)) throw createError({statusCode:400,statusMessage:'Vnesite veljaven datum in uro dostopa.'})
   if (!accessValidFrom && !accessValidUntil) {
     throw createError({ statusCode: 400, statusMessage: 'Ni podanih vrednosti za spremembo' })
   }
@@ -33,6 +38,11 @@ export default defineEventHandler(async (event) => {
   if (reservation.status === 'cancelled') {
     throw createError({ statusCode: 400, statusMessage: 'Rezervacija je preklicana' })
   }
+
+  if(db.prepare("SELECT id FROM jobs WHERE reservation_id=? AND status IN ('pending','in_progress') AND (json_extract(payload,'$._requestedByUserId') IS NOT NULL OR json_extract(payload,'$._replacePinAfterCancel')=1 OR json_extract(payload,'$._pinReplaced')=1) LIMIT 1").get(reservation.id)) throw createError({statusCode:409,statusMessage:'Menjava PIN-a še ni zaključena. Pred spremembo časa počakajte na potrditev.'})
+  const nextFrom=accessValidFrom || reservation.access_valid_from
+  const nextUntil=accessValidUntil || reservation.access_valid_until
+  if(!nextFrom || !nextUntil || nextFrom>=nextUntil)throw createError({statusCode:400,statusMessage:'Konec dostopa mora biti po začetku dostopa.'})
 
   // Build the partial update
   const updates: string[] = []

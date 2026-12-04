@@ -230,6 +230,21 @@ describe('Orchestrator HTTP endpointa', () => {
     expect(db.prepare('SELECT COUNT(*) n FROM jobs').get()).toEqual({n:2})
   })
 
+  it('preserves portal links and requester through confirmed replacement, with one completion notification',async()=>{
+    db.exec(`UPDATE reservations SET pin='1234'; INSERT INTO guest_tokens VALUES(10,1,'existing-portal','2026-08-10','2026-08-01'); UPDATE jobs SET action='cancel',status='in_progress',payload='{"action":"cancel","_replacePinAfterCancel":true,"_requestedByUserId":2}' WHERE id=1`)
+    body={results:[{_internalJobId:1,status:'success'}]};await resultsHandler(auth)
+    expect(db.prepare('SELECT token FROM guest_tokens').get()).toEqual({token:'existing-portal'})
+    const next=db.prepare('SELECT * FROM jobs WHERE id!=1').get() as any
+    expect(JSON.parse(next.payload)).toMatchObject({_pinReplaced:true,_requestedByUserId:2})
+    db.prepare("UPDATE jobs SET status='in_progress' WHERE id=?").run(next.id)
+    body={results:[{_internalJobId:next.id,status:'success',pin:'5678'}]};await resultsHandler(auth);await resultsHandler(auth)
+    expect(db.prepare('SELECT COUNT(*) n FROM guest_tokens').get()).toEqual({n:1})
+    const requester=db.prepare("SELECT payload FROM integration_outbox WHERE type='pin_requester_whatsapp'").all() as any[]
+    expect(requester).toHaveLength(1);expect(JSON.parse(requester[0].payload)).toEqual({jobId:next.id,reservationId:1,userId:2})
+    const guest=db.prepare("SELECT payload FROM integration_outbox WHERE type='bentral_guest_message'").get() as any
+    expect(JSON.parse(guest.payload)).toMatchObject({messageKind:'replaced',pin:'5678',portalLink:'https://portal.test/guest/existing-portal'})
+  })
+
   it('labels replacement codes in the queued guest message', async () => {
     db.exec(`UPDATE jobs SET payload=json_set(payload,'$._pinReplaced',json('true')) WHERE id=1`)
     await jobsHandler(auth)

@@ -1,4 +1,5 @@
 export const notificationEvents = {
+  pin_replaced: 'Potrditev priprave novega PIN-a',
   arrival_today: 'Današnji prihod', reservation_changed: 'Sprememba rezervacije',
   reservation_cancelled: 'Odpoved rezervacije', cleaning_reminder: 'Opomnik za čiščenje',
   cleaning_completed: 'Čiščenje potrjeno', job_failed: 'Napaka eKey',
@@ -21,6 +22,7 @@ export function validateNotificationTemplate(value: unknown): value is string {
     && !/\{(?!title\}|details\}|link\})[^}]*\}/.test(value)
 }
 export const notificationSamples: Record<EditableNotificationEvent,string> = {
+  pin_replaced: 'PIN je bil posodobljen\nTestni Gost · Pine\nPIN: 1234\nVelja od: 06.12.2026 ob 13:00\nVelja do: 10.12.2026 ob 11:30',
   arrival_today: 'Danes prihajajo gostje\nPine · Testni Gost · 26.11.2026–30.11.2026 · oseb: 2',
   reservation_changed: 'Sprememba rezervacije\nPine · Testni Gost · oseb: 2\nOdhod: 30.11.2026 → 01.12.2026',
   reservation_cancelled: 'Rezervacija je odpovedana\nPine · Testni Gost · 26.11.2026–30.11.2026 · oseb: 2',

@@ -1,3 +1,4 @@
+import { sendPinRequesterNotification } from './pinRequesterNotification'
 import { testIsolationEnabled, messagingEnabled, bentralGuestMessagesEnabled, workerAlertsEnabled, isWorkerAlert } from './servicePolicy'
 import { getDb, now } from '../db/index'
 import type { Reservation } from '../db/index'
@@ -7,7 +8,7 @@ import { computeDisplayFrom, computeDisplayUntil, getSettings } from './jobs'
 import { notifyAdmins, resolveNotification } from './notify'
 import { getSettingValue } from './secretSettings'
 
-export type OutboxType = 'guest_pin_email' | 'bentral_guest_message' | 'bentral_ekey' | 'admin_notification'
+export type OutboxType = 'pin_requester_whatsapp' | 'guest_pin_email' | 'bentral_guest_message' | 'bentral_ekey' | 'admin_notification'
 
 interface GuestPinPayload { reservationId: number; pin: string; portalLink: string; messageKind?: 'created' | 'updated' | 'replaced' | 'portal_only'; publicationKey?: string }
 interface BentralPayload { reservationId: number; pin: string }
@@ -17,7 +18,7 @@ interface AdminNotificationPayload {
   emailHtml: string
   whatsappText: string
 }
-type OutboxPayload = GuestPinPayload | BentralPayload | AdminNotificationPayload
+type OutboxPayload = GuestPinPayload | BentralPayload | AdminNotificationPayload | {jobId:number;reservationId:number;userId:number}
 
 export function enqueueIntegration(uniqueKey: string, type: OutboxType, payload: OutboxPayload): boolean {
   if (testIsolationEnabled()) return false
@@ -75,6 +76,7 @@ async function patchBentral(reservation: Reservation, pin: string): Promise<void
 }
 
 async function execute(type: OutboxType, payload: OutboxPayload): Promise<void> {
+  if (type === 'pin_requester_whatsapp') return sendPinRequesterNotification(payload as {jobId:number;reservationId:number;userId:number})
   if (type === 'admin_notification') {
     const notification = payload as AdminNotificationPayload
     return notifyAdmins({ ...notification, requireDelivery: true })
@@ -114,8 +116,8 @@ export async function processIntegrationOutbox(referenceTime = now(), limit = 20
   const abandonedBefore = new Date(new Date(referenceTime).getTime() - 15 * 60_000).toISOString()
   // If the process crashed during a message POST, do not send again blindly.
   db.prepare(`UPDATE integration_outbox SET status = 'failed', updated_at = ?, last_error = ?
-    WHERE status = 'processing' AND type = 'bentral_guest_message' AND updated_at <= ?`)
-    .run(referenceTime, 'Delivery unknown after restart. Check Bentral conversation before manual retry.', abandonedBefore)
+    WHERE status = 'processing' AND type IN ('bentral_guest_message','pin_requester_whatsapp') AND updated_at <= ?`)
+    .run(referenceTime, 'Delivery unknown after restart. Check provider history before manual retry.', abandonedBefore)
   db.prepare(`
     UPDATE integration_outbox SET status = 'pending', next_attempt_at = ?, updated_at = ?
     WHERE status = 'processing' AND updated_at <= ?
@@ -123,9 +125,9 @@ export async function processIntegrationOutbox(referenceTime = now(), limit = 20
   const rows = db.prepare(`
     SELECT id, unique_key, type, payload, attempt_count FROM integration_outbox
     WHERE status = 'pending' AND next_attempt_at <= ?
-      AND (type = 'bentral_ekey' OR (type = 'admin_notification' AND ? = 1) OR (type = 'bentral_guest_message' AND ? = 1))
+      AND (type = 'bentral_ekey' OR (type = 'pin_requester_whatsapp' AND ? = 1) OR (type = 'admin_notification' AND ? = 1) OR (type = 'bentral_guest_message' AND ? = 1))
       ORDER BY created_at ASC, id ASC LIMIT ?
-  `).all(referenceTime, (messagingEnabled() || workerAlertsEnabled()) ? 1 : 0, bentralGuestMessagesEnabled() ? 1 : 0, limit) as OutboxRow[]
+  `).all(referenceTime, messagingEnabled() ? 1 : 0, (messagingEnabled() || workerAlertsEnabled()) ? 1 : 0, bentralGuestMessagesEnabled() ? 1 : 0, limit) as OutboxRow[]
   const summary = { completed: 0, retried: 0, failed: 0 }
   for (const row of rows) {
     if (row.type === 'admin_notification' && !messagingEnabled() && !isWorkerAlert(JSON.parse(row.payload).event)) continue
@@ -144,7 +146,7 @@ export async function processIntegrationOutbox(referenceTime = now(), limit = 20
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       const attempt = row.attempt_count + 1
-      const deliveryUnknown = row.type === 'bentral_guest_message' && error instanceof BentralMessageDeliveryUnknown
+      const deliveryUnknown = (row.type === 'bentral_guest_message' && error instanceof BentralMessageDeliveryUnknown) || row.type==='pin_requester_whatsapp'
       if (deliveryUnknown || attempt >= 12) {
         db.prepare("UPDATE integration_outbox SET status = 'failed', attempt_count = ?, last_error = ?, updated_at = ? WHERE id = ?")
           .run(attempt, message, now(), row.id)

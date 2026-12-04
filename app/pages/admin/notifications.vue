@@ -53,6 +53,7 @@ function eventLabel(e: string) {
     issue_recovered: 'Težava odpravljena',
     orchestrator_offline: 'Worker ni dosegljiv',
     account_activation: 'Aktivacija računa',
+    pin_replaced: 'Potrditev novega PIN-a',
     orchestrator_recovered: 'Worker ponovno povezan',
     orchestrator_reboot: 'Reboot Windows',
     orchestrator_recovery_failed: 'Obnova Windows ni uspela',

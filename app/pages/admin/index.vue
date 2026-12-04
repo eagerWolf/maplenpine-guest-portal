@@ -199,6 +199,17 @@ function barPosition(r: Reservation, date: string): 'single' | 'start' | 'end' |
 
 const detail = ref<Reservation | null>(null)
 const pinVisible = ref(false)
+const {data:accessPermission}=await useFetch<{canManageAccess:boolean}>('/api/me')
+const requestPinBusy=ref(false),requestPinQueued=ref(false),requestPinError=ref('')
+async function requestNewPin(){
+ if(!detail.value || requestPinBusy.value || requestPinQueued.value)return
+ const reservation=detail.value
+ if(!window.confirm(reservation.pin?'Pripravim nov PIN? Stara koda bo med menjavo prenehala delovati. Po potrditvi vseh naprav prejmete novo kodo na WhatsApp; gost prejme posodobitev prek Bentrala.':'Pripravim PIN za to rezervacijo? Po potrditvi naprav prejmete kodo na WhatsApp; gost prejme sporočilo prek Bentrala.'))return
+ requestPinBusy.value=true;requestPinError.value=''
+ try {await $fetch(`/api/staff/guests/${reservation.id}/create-pin`,{method:'POST',retry:0});requestPinQueued.value=true;await Promise.all([refresh(),refreshGuests()]);if(detail.value?.id===reservation.id){const fresh=allReservations.value.find(r=>r.id===reservation.id);if(fresh)detail.value=fresh}}
+ catch(error:any){requestPinError.value=error?.data?.statusMessage || 'Zahteve ni bilo mogoče potrditi. Pred ponovitvijo preverite Orchestrator.'}
+ finally{requestPinBusy.value=false}
+}
 const extendFrom = ref('')
 const extendUntil = ref('')
 const extendLoading = ref(false)
@@ -253,6 +264,7 @@ async function copyEkeyLastName() {
 function openDetail(r: Reservation) {
   detail.value = r
   pinVisible.value = false
+  requestPinQueued.value=false;requestPinError.value=''
   extendFrom.value = r.accessValidFrom?.replace(' ', 'T') ?? ''
   extendUntil.value = r.accessValidUntil?.replace(' ', 'T') ?? ''
   extendError.value = ''
@@ -699,8 +711,14 @@ function statusClass(status: string) {
             <p v-if="copyDone" class="drawer__pin-action-msg drawer__pin-action-msg--ok">✓ {{ copyDone }}</p>
           </div>
 
+          <div v-if="accessPermission?.canManageAccess && detail.status==='active'" class="drawer__extend">
+            <p class="drawer__extend-title">Menjava PIN-a</p>
+            <button class="drawer__extend-btn" :disabled="requestPinBusy || requestPinQueued || extendLoading" @click="requestNewPin">{{requestPinBusy?'Pošiljam zahtevo…':requestPinQueued?'Zahteva je v čakalni vrsti':'Pripravi nov PIN'}}</button>
+            <p class="text-xs text-stone-500">Po potrditvi naprav prejmete novo kodo na svojo WhatsApp številko. Gost prejme posodobitev prek Bentrala.</p>
+            <p v-if="requestPinQueued" role="status" class="drawer__extend-ok">Zahteva je pripravljena; menjava še ni potrjena.</p><p v-if="requestPinError" role="alert" class="drawer__extend-error">{{requestPinError}}</p>
+          </div>
           <!-- Adjust access times -->
-          <div class="drawer__extend">
+          <div v-if="accessPermission?.canManageAccess" class="drawer__extend">
             <p class="drawer__extend-title">Uredi čas dostopa</p>
             <div class="drawer__extend-field">
               <label class="drawer__extend-label">Dostop od</label>
@@ -710,11 +728,11 @@ function statusClass(status: string) {
               <label class="drawer__extend-label">Dostop do</label>
               <input v-model="extendUntil" type="datetime-local" class="drawer__extend-input" />
             </div>
-            <button class="drawer__extend-btn" :disabled="extendLoading" @click="submitExtend">
+            <button class="drawer__extend-btn" :disabled="extendLoading || requestPinBusy || requestPinQueued" @click="submitExtend">
               {{ extendLoading ? '…' : 'Shrani' }}
             </button>
             <p v-if="extendError" class="drawer__extend-error">{{ extendError }}</p>
-            <p v-if="extendSaved" class="drawer__extend-ok">✓ Shranjeno</p>
+            <p v-if="extendSaved" class="drawer__extend-ok">✓ Zahteva za spremembo časa je shranjena. Potrditev sledi po izvedbi na napravah.</p>
           </div>
 
           <!-- Language override -->
